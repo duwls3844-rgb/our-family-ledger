@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="서강현·송여진 부부의 공용 가계부 - 고정지출, 월결산, 월별 생활비 내역을 한 곳에서 관리">
+  <meta name="theme-color" content="#1b604e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="우리집가계부">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <title>우리집 공용 가계부</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="auth-gate hidden" id="authGate">
+    <form class="auth-card" id="authForm" autocomplete="on">
+      <div class="auth-mark">₩</div>
+      <h1>우리집 공용 가계부</h1>
+      <p class="auth-sub">남편·아내 두 사람만 사용하는 가계부입니다.<br>이메일과 비밀번호로 로그인하세요.</p>
+      <label class="auth-field"><span>이메일</span>
+        <input type="email" id="authEmail" autocomplete="username" placeholder="example@email.com" required>
+      </label>
+      <label class="auth-field"><span>비밀번호</span>
+        <input type="password" id="authPassword" autocomplete="current-password" placeholder="비밀번호" required>
+      </label>
+      <div class="auth-error" id="authError" role="alert"></div>
+      <button type="submit" class="btn btn-primary auth-submit" id="authSubmit">로그인</button>
+      <button type="button" class="auth-link" id="authReset">비밀번호 재설정 메일 받기</button>
+      <p class="auth-foot">계정은 Supabase에서 만든 두 개만 사용할 수 있습니다.</p>
+    </form>
+  </div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">₩</div>
+        <div>
+          <div class="brand-title">우리집 가계부</div>
+          <div class="brand-sub">서강현 · 송여진</div>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="주 메뉴">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">⌂</span><span>대시보드</span>
+        </button>
+        <button class="nav-item" data-view="fixed">
+          <span class="nav-icon">▤</span><span>고정지출</span>
+        </button>
+        <button class="nav-item" data-view="settlement">
+          <span class="nav-icon">▦</span><span>월결산</span>
+        </button>
+        <button class="nav-item" data-view="monthly">
+          <span class="nav-icon">✎</span><span>월별 내역</span>
+          <span class="nav-badge">11월</span>
+        </button>
+        <button class="nav-item" data-view="requests">
+          <span class="nav-icon">⇄</span><span>정산 요청</span>
+          <span class="nav-badge" data-nav-badge="requests" hidden>0</span>
+        </button>
+        <button class="nav-item" data-view="data">
+          <span class="nav-icon">↕</span><span>데이터 관리</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-card">
+        <div class="sidebar-card-label">이번 달 생활비 예산</div>
+        <div class="sidebar-card-value" id="sideBudget">—</div>
+        <div class="sidebar-card-foot" id="sideBudgetFoot"> 월결산에서 확인하세요</div>
+      </div>
+      <div class="save-state" id="saveState"><span class="dot"></span> 브라우저에 자동 저장됨</div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1 id="pageTitle">대시보드</h1>
+          <p id="pageSubtitle">우리집 돈의 흐름을 한눈에 확인하세요</p>
+        </div>
+        <div class="topbar-actions">
+          <label class="month-picker">
+            <span>기준 월</span>
+            <select id="globalMonth" aria-label="기준 월 선택"></select>
+          </label>
+        </div>
+      </header>
+
+      <div class="content">
+        <section class="view" id="view-dashboard"></section>
+        <section class="view hidden" id="view-fixed"></section>
+        <section class="view hidden" id="view-settlement"></section>
+        <section class="view hidden" id="view-monthly"></section>
+        <section class="view hidden" id="view-requests"></section>
+        <section class="view hidden" id="view-data"></section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="seed-data.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
