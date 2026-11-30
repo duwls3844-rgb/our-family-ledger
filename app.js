@@ -1,4 +1,4 @@
-/* 우리집 공용 가계부 - 프론트엔드 로직 (외부 라이브러리 없음) */
+/* 이안이네 가계부 - 프론트엔드 로직 (외부 라이브러리 없음) */
 (function () {
   'use strict';
 
@@ -116,6 +116,7 @@
       if (saved) {
         base.income = Object.assign(base.income, saved.income || {});
         base.allowance = saved.allowance; base.budget = saved.budget; base.actual = saved.actual;
+        base.balanceOverride = saved.balanceOverride ?? null;
       }
       result.settlement[String(m)] = base;
     });
@@ -338,7 +339,8 @@
   }
   function getMonthStats(key, filter) {
     const rows = getMonthRows(key, filter);
-    let income = 0, expense = 0, balance = 0;
+    const opening = filter === 'asanpay' ? 0 : num(state.settlement[String(Number(key.slice(5)))]?.budget);
+    let income = 0, expense = 0, balance = opening;
     const categories = {};
     rows.forEach(function (row) {
       income += num(row.income);
@@ -379,14 +381,10 @@
     };
   }
   function settlementTableData() {
-    let previous = 0;
-    return MONTH_NUMS.map(function (month, index) {
+    return MONTH_NUMS.map(function (month) {
       const row = getSettlement(month);
       row.month = month;
-      row.livingBalance = index === 0
-        ? row.available - row.actual
-        : previous + row.available - row.actual;
-      previous = row.livingBalance;
+      row.livingBalance = row.saved.balanceOverride ?? row.available;
       return row;
     });
   }
@@ -422,9 +420,9 @@
     if (currentView === 'data') renderData();
   }
   function refreshSidebarBudget() {
-    const budget = settlementFor(Number(state.selectedMonth.slice(5)));
-    document.getElementById('sideBudget').textContent = budget.budget ? won(budget.budget) : '미입력';
-    document.getElementById('sideBudgetFoot').textContent = monthLabel(state.selectedMonth) + ' 기준 · 월결산에서 수정';
+    const remaining = getMonthStats(state.selectedMonth, 'main').balance;
+    document.getElementById('sideBudget').textContent = won(remaining);
+    document.getElementById('sideBudgetFoot').textContent = monthLabel(state.selectedMonth) + ' 기준 · 생활비 통장 남은 예산';
   }
   function numberClass(value) { return value < 0 ? 'negative' : value > 0 ? 'positive' : ''; }
   function valueOrDash(value, hasValue) { return hasValue ? fmt(value) : '—'; }
@@ -466,7 +464,7 @@
 
     document.getElementById('view-dashboard').innerHTML =
       '<div class="stack">' +
-        '<div class="dash-hero"><div><h2>' + monthLabel(key) + ' 우리집 가계부</h2>' +
+        '<div class="dash-hero"><div><h2>' + monthLabel(key) + ' 이안이네 가계부</h2>' +
           '<p>수입에서 고정지출을 빼고, 각자 용돈을 남긴 나머지가 생활비 통장으로 들어갑니다.</p></div>' +
           '<div class="hero-stat"><div class="label">' + monthLabel(key) + ' 생활비 통장 잔액</div>' +
           '<div class="value">' + won(settle.livingBalance) + '</div></div></div>' +
@@ -474,7 +472,7 @@
         '<div class="grid grid-4">' +
           kpi('이번 달 수입', won(incomeValue), settle.incomeTotal ? '월결산 입력 기준' : '내역 합계 기준', 'blue') +
           kpi('고정지출 합계', won(settle.fixedTotal), '서강현 ' + fmt(settle.fixed['서강현']) + ' · 송여진 ' + fmt(settle.fixed['송여진']), 'coral') +
-          kpi('생활비 예산', settle.budget ? won(settle.budget) : '미입력', monthLabel(key) + ' 목표 사용액', 'gold') +
+          kpi('남은 생활비 예산', won(getMonthStats(key, 'main').balance), '시작 예산 ' + won(settle.budget), 'gold') +
           kpi('생활비 입금 가능액', won(settle.available), '잔액 − 용돈 ' + fmt(settle.allowance * 2), '') +
         '</div>' +
 
@@ -497,21 +495,9 @@
             '<div class="card-sub">' + monthLabel(key) + ' 기준 · 생활비 통장</div></div></div>' + categoryHtml + '</div>' +
         '</div>' +
 
-        '<div class="grid grid-2">' +
           '<div class="card"><div class="card-head"><div><h3 class="card-title">최근 내역</h3>' +
             '<div class="card-sub">' + monthLabel(key) + ' · 최근 7건</div></div>' +
             '<button class="btn btn-sm" data-goto="monthly">내역 관리 →</button></div>' + recentHtml + '</div>' +
-          '<div class="card"><div class="card-head"><div><h3 class="card-title">이번 달 입력 현황</h3>' +
-            '<div class="card-sub">내역을 입력하면 잔액이 자동으로 갱신됩니다</div></div></div>' +
-            '<div class="grid grid-2" style="gap:10px">' +
-              miniStat('입력된 내역', stats.count + '건') +
-              miniStat('수입 합계', won(stats.income)) +
-              miniStat('지출 합계', won(stats.expense)) +
-              miniStat('현재 잔액', won(stats.balance)) +
-            '</div>' +
-            '<div class="form-actions"><button class="btn btn-primary" data-goto="monthly">' +
-            (stats.count ? monthLabel(key) + ' 내역 수정하기' : monthLabel(key) + ' 내역 입력하기') + '</button></div></div>' +
-        '</div>' +
       '</div>';
   }
   function kpi(label, value, foot, tone) {
@@ -525,6 +511,18 @@
   }
 
   /* ---------- 고정지출 ---------- */
+  function addFixedItem(person) {
+    const id = uid();
+    state.fixed[person].push({ id: id, name: '', amount: null });
+    saveState();
+    renderFixed();
+    document.querySelector('[data-fixed-name="' + id + '"]').focus();
+  }
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Enter' || event.isComposing || !event.target.matches('input[data-fixed-amount]')) return;
+    event.preventDefault();
+    if (!event.repeat) addFixedItem(event.target.dataset.person);
+  });
   function renderFixed() {
     const totalA = fixedTotal('서강현');
     const totalB = fixedTotal('송여진');
@@ -548,7 +546,7 @@
               items.map(function (item) {
                 return '<tr><td><input class="name-input" type="text" value="' + esc(item.name) + '" ' +
                   'data-fixed-name="' + item.id + '" data-person="' + person + '" aria-label="내역명"></td>' +
-                  '<td><input class="cell-input" type="text" inputmode="numeric" value="' + fmt(item.amount) + '" ' +
+                  '<td><input class="cell-input" type="text" inputmode="numeric" value="' + (item.amount == null ? '' : fmt(item.amount)) + '" ' +
                   'data-fixed-amount="' + item.id + '" data-person="' + person + '" aria-label="금액"></td>' +
                   '<td><button class="btn-ghost" data-del-fixed="' + item.id + '" data-person="' + person + '" title="삭제">✕</button></td></tr>';
               }).join('') +
@@ -569,7 +567,8 @@
     const tableData = settlementTableData();
     const byMonth = {};
     tableData.forEach(function (row) { byMonth[row.month] = row; });
-    const header = '<thead><tr><th>구분</th>' + MONTH_NUMS.map(function (m) {
+    const visibleMonths = [Number(state.selectedMonth.slice(5))];
+    const header = '<thead><tr><th>구분</th>' + visibleMonths.map(function (m) {
       return '<th class="num"' + (m === Number(state.selectedMonth.slice(5)) ? ' style="color:var(--primary);background:var(--primary-soft)"' : '') + '>' + m + '월</th>';
     }).join('') + '</tr></thead>';
 
@@ -591,53 +590,42 @@
       return '<tr' + (className ? ' class="' + className + '"' : '') + '><td class="strong">' + label + '</td>' + content + '</tr>';
     }
     function section(label) {
-      return '<tr class="section-row"><td colspan="' + (MONTH_NUMS.length + 1) + '">' + label + '</td></tr>';
+      return '<tr class="section-row"><td colspan="' + (visibleMonths.length + 1) + '">' + label + '</td></tr>';
     }
 
     let body = '';
     body += section('💵 수입');
     PEOPLE.forEach(function (person) {
-      body += row(person, MONTH_NUMS.map(function (m) {
+      body += row(person, visibleMonths.map(function (m) {
         return inputCell('income', m, person, byMonth[m].saved.income[person]);
       }));
     });
-    body += row('합계', MONTH_NUMS.map(function (m) { return calcCell(byMonth[m].incomeTotal, null, 'incomeTotal', m); }), 'total-row');
-
-    body += section('📤 고정지출 차감 (수입 − 고정지출)');
-    PEOPLE.forEach(function (person) {
-      const key = person === '서강현' ? 'fixedA' : 'fixedB';
-      body += row(person + ' 고정지출', MONTH_NUMS.map(function (m) {
-        return calcCell(byMonth[m].fixed[person], null, key, m);
-      }));
-    });
-    body += row('잔액', MONTH_NUMS.map(function (m) {
-      return calcCell(byMonth[m].afterFixed, null, 'after', m);
-    }), 'total-row');
+    body += row('합계', visibleMonths.map(function (m) { return calcCell(byMonth[m].incomeTotal, null, 'incomeTotal', m); }), 'total-row');
 
     body += section('💰 월별 배분');
-    body += row('용돈 (각자)', MONTH_NUMS.map(function (m) {
+    body += row('용돈 (각자)', visibleMonths.map(function (m) {
       return inputCell('allowance', m, '', byMonth[m].saved.allowance);
     }));
-    body += row('생활비 입금 가능액', MONTH_NUMS.map(function (m) {
+    body += row('생활비 입금 가능액', visibleMonths.map(function (m) {
       return calcCell(byMonth[m].available, null, 'available', m);
     }), 'total-row');
     PEOPLE.forEach(function (person) {
       const key = person === '서강현' ? 'depositA' : 'depositB';
-      body += row(person + ' 입금', MONTH_NUMS.map(function (m) {
+      body += row(person + ' 입금', visibleMonths.map(function (m) {
         return calcCell(byMonth[m].deposit[person], null, key, m);
       }));
     });
 
     body += section('🏠 생활비 관리');
-    body += row('예산', MONTH_NUMS.map(function (m) { return inputCell('budget', m, '', byMonth[m].saved.budget); }));
-    body += row('실제 사용', MONTH_NUMS.map(function (m) {
+    body += row('예산', visibleMonths.map(function (m) { return inputCell('budget', m, '', byMonth[m].saved.budget); }));
+    body += row('실제 사용', visibleMonths.map(function (m) {
       return inputCell('actual', m, '', byMonth[m].saved.actual);
     }));
-    body += row('차이 (예산 − 사용)', MONTH_NUMS.map(function (m) {
+    body += row('차이 (예산 − 사용)', visibleMonths.map(function (m) {
       return calcCell(byMonth[m].diff, { dash: byMonth[m].diff === null }, 'diff', m);
     }));
-    body += row('생활비 통장 잔액', MONTH_NUMS.map(function (m) {
-      return calcCell(byMonth[m].livingBalance, null, 'living', m);
+    body += row('생활비 통장 잔액', visibleMonths.map(function (m) {
+      return inputCell('balanceOverride', m, '', byMonth[m].livingBalance);
     }), 'total-row');
 
     const focus = byMonth[selectedMonth];
@@ -660,8 +648,8 @@
             '<div class="bar-track"><div class="bar-fill" data-insight="budgetBar" style="width:' + budgetRatio + '%;background:' +
             (budgetRatio > 100 ? 'var(--expense)' : 'var(--primary)') + '"></div></div></div>' +
         '</div>' +
-        '<div class="card"><div class="card-head"><div><h3 class="card-title">2026년 월별 결산표</h3>' +
-          '<div class="card-sub">금액 칸을 클릭해 입력하세요 · 쉼표는 자동으로 넣어집니다 · 연한 초록 칸은 ' + selectedMonth + '월</div></div>' +
+        '<div class="card"><div class="card-head"><div><h3 class="card-title">' + selectedMonth + '월 결산표</h3>' +
+          '<div class="card-sub">금액 칸을 클릭해 입력하세요 · 쉼표는 자동으로 넣어집니다</div></div>' +
           '</div>' +
           '<div class="table-wrap"><table class="settle-table">' + header + '<tbody>' + body + '</tbody></table></div></div>' +
         '<div class="card"><div class="card-head"><div><h3 class="card-title">계산 기준</h3></div></div>' +
@@ -669,7 +657,7 @@
           '<code>잔액 = 수입 합계 − 두 사람 고정지출 합계</code><br>' +
           '<code>생활비 입금 가능액 = 잔액 − (용돈 × 2)</code> &nbsp;·&nbsp; ' +
           '<code>각자 입금 = 본인 수입 − 본인 고정지출 − 용돈</code><br>' +
-          '<code>생활비 통장 잔액 = 지난달 잔액 + 이번 달 입금 가능액 − 실제 사용</code><br>' +
+           '생활비 통장 잔액은 입금 가능액을 따릅니다. 직접 입력해 조정하거나, 지워서 자동 금액으로 돌아갈 수 있습니다.<br>' +
           '11월과 12월은 아직 수입·사용액이 비어 있습니다. 값을 입력하면 잔액이 자동으로 계산됩니다.' +
           '</div></div>' +
       '</div>';
@@ -677,7 +665,7 @@
 
   function insight(label, value, key) {
     return '<div class="insight-item"><span class="insight-label">' + label + '</span>' +
-      '<strong class="insight-value ' + numberClass(value) + '" data-insight="' + key + '">' + won(value) + '</strong></div>';
+      '<strong class="insight-value ' + numberClass(value) + '" data-insight="' + key + '">' + (typeof value === 'string' ? esc(value) : won(value)) + '</strong></div>';
   }
   function updateSettlementCalc() {
     const byMonth = {};
@@ -711,6 +699,8 @@
     set('fixedTotal', won(focus.fixedTotal));
     set('available', won(focus.available));
     set('living', won(focus.livingBalance));
+    const balanceInput = document.querySelector('[data-field="balanceOverride"]');
+    if (balanceInput && balanceInput !== document.activeElement) balanceInput.value = fmt(focus.livingBalance);
     set('budgetText', focus.budget > 0 ? fmt(focus.actual) + ' / ' + fmt(focus.budget) + '원' : '예산 미입력');
     const bar = document.querySelector('#view-settlement [data-insight="budgetBar"]');
     if (bar) {
@@ -724,15 +714,7 @@
   function renderMonthly() {
     const key = state.selectedMonth;
     const stats = getMonthStats(key, ledgerFilter);
-    const tabs = MONTH_KEYS.map(function (monthKey) {
-      const hasData = (state.transactions[monthKey] || []).length > 0;
-      return '<button class="month-tab' + (monthKey === key ? ' active' : '') + (hasData ? ' has-data' : '') + '" ' +
-        'data-month-tab="' + monthKey + '">' + monthLabel(monthKey) + '</button>';
-    }).join('');
-
-    let balance = 0;
     const tableRows = stats.rows.map(function (row) {
-      balance += num(row.income) - num(row.expense);
       const isIncome = num(row.income) > 0;
       return '<tr data-row-id="' + row.id + '"><td>' + esc(row.date || '—') + '</td>' +
         '<td><span class="tag ' + (isIncome ? 'income' : 'expense') + '">' + (isIncome ? '수입' : '지출') + '</span> ' +
@@ -741,7 +723,6 @@
         esc(row.note || '내용 없음') + '</td>' +
         '<td class="num ' + (isIncome ? 'positive' : '') + '">' + (isIncome ? '+' + fmt(row.income) : '—') + '</td>' +
         '<td class="num ' + (!isIncome ? 'negative' : '') + '">' + (!isIncome ? '−' + fmt(row.expense) : '—') + '</td>' +
-        '<td class="num strong ' + numberClass(balance) + '">' + fmt(balance) + '</td>' +
         '<td><div class="row-actions">' +
           '<button class="btn-ghost" data-edit="' + row.id + '" title="수정">✎</button>' +
           '<button class="btn-ghost" data-delete="' + row.id + '" title="삭제">✕</button>' +
@@ -752,7 +733,7 @@
       ? '<div class="empty"><span class="empty-icon">✎</span><div class="empty-title">' + monthLabel(key) + '에 기록된 내역이 없습니다</div>' +
         '<div>아래 입력칸에 날짜·금액·내용을 넣고 추가해 보세요.</div></div>'
       : '<div class="table-wrap"><table><thead><tr><th style="width:110px">날짜</th><th>내용</th>' +
-        '<th class="num">수입</th><th class="num">지출</th><th class="num">잔액</th><th style="width:80px"></th></tr></thead>' +
+        '<th class="num">수입</th><th class="num">지출</th><th style="width:80px"></th></tr></thead>' +
         '<tbody>' + tableRows + '</tbody></table></div>';
 
     const today = new Date();
@@ -761,16 +742,17 @@
 
     document.getElementById('view-monthly').innerHTML =
       '<div class="stack">' +
-        '<div class="card"><div class="card-head"><div><h3 class="card-title">월 선택</h3>' +
-          '<div class="card-sub">초록 점이 있는 달은 입력된 내역이 있습니다</div></div></div>' +
-          '<div class="month-tabs">' + tabs + '</div>' +
+        '<div class="card">' +
           '<div class="stat-chips">' +
             statChip('수입', '+' + fmt(stats.income), 'positive') +
             statChip('지출', '−' + fmt(stats.expense), 'negative') +
-            statChip('잔액', fmt(stats.balance), numberClass(stats.balance)) +
+            statChip('잔액', won(stats.balance), numberClass(stats.balance)) +
             statChip('내역 수', stats.count + '건', '') +
           '</div></div>' +
 
+        '<div class="card"><div class="card-title">엑셀 가져오기</div><p class="card-sub">날짜 · 수입 · 지출 · 잔액 · 비고 형식의 파일을 선택하면 거래 날짜의 달에 등록됩니다. 잔액은 자동 계산합니다.</p>' +
+          '<button type="button" class="btn btn-soft" data-excel-open>엑셀 선택</button> <a class="btn" style="display:inline-block;text-decoration:none" href="월별내역_입력양식.xlsx" download="월별내역_입력양식.xlsx" data-excel-template>빈 양식 받기</a><div class="card-sub" data-template-status role="status"></div>' +
+          '<input type="file" id="excelFile" accept=".xlsx,.xls" hidden></div>' +
         '<div class="card form-card" id="entryCard"><div class="card-head"><div><h3 class="card-title">' +
           (editingId ? '내역 수정' : monthLabel(key) + ' 새 내역 입력') + '</h3>' +
           '<div class="card-sub">' + (editingId ? '내용을 고친 뒤 수정 저장을 눌러주세요' : '내용을 입력하면 카테고리가 자동으로 지정됩니다') + '</div></div>' +
@@ -803,6 +785,41 @@
 
     if (editingId) fillFormForEdit(key);
   }
+  let excelLoader;
+  function excelTools() {
+    const script = src => new Promise((resolve,reject) => {
+      const tag = document.createElement('script'); tag.src = src;
+      tag.onload = resolve; tag.onerror = () => reject(Error('엑셀 도구를 불러오지 못했습니다.')); document.head.appendChild(tag);
+    });
+    if (!excelLoader) excelLoader = Promise.resolve().then(() => window.XLSX || script('xlsx.full.min.js')).then(() => window.LedgerExcel || script('excel-import.js')).catch(err => {excelLoader = null; throw err;});
+    return excelLoader;
+  }
+  document.addEventListener('click', async event => {
+    if (event.target.closest('[data-excel-open]')) document.getElementById('excelFile').click();
+    if (event.target.closest('[data-excel-template]')) {
+      document.querySelector('[data-template-status]').textContent = '양식 파일을 열거나 저장한 뒤 작성해 주세요. 다운로드 목록에서도 확인할 수 있어요.';
+    }
+  });
+  document.addEventListener('change', async event => {
+    if (event.target.id !== 'excelFile') return;
+    const file = event.target.files[0]; event.target.value = ''; if (!file) return;
+    try {
+      await excelTools();
+      const rows = window.LedgerExcel.read(await file.arrayBuffer(), MONTH_KEYS);
+      const sign = r => JSON.stringify([r.date,num(r.income),num(r.expense),String(r.note || '').trim()]);
+      const book = ledgerFilter === 'asanpay' ? 'asanpay' : 'main';
+      const existing = new Map();
+      Object.values(state.transactions).flat().filter(r => (r.ledger || 'main') === book).forEach(r => existing.set(sign(r),(existing.get(sign(r)) || 0)+1));
+      const fresh = rows.filter(r => { const k=sign(r), n=existing.get(k); if (!n) return true; existing.set(k,n-1); return false; });
+      if (!fresh.length) { window.alert('모두 이미 등록된 거래입니다.'); return; }
+      const counts = {}; fresh.forEach(r => { const k=r.date.slice(0,7); counts[k]=(counts[k]||0)+1; });
+      const summary = Object.keys(counts).sort().map(k => k+' : '+counts[k]+'건').join('\n');
+      if (!window.confirm((book === 'main' ? '생활비 통장' : '아산페이')+'에 다음 거래를 추가할까요?\n'+summary+'\n기존 거래 제외: '+(rows.length-fresh.length)+'건')) return;
+      fresh.forEach(r => state.transactions[r.date.slice(0,7)].push(Object.assign({id:uid(),ledger:book,flag:'',category:detectCategory(r.note)},r)));
+      if (!counts[state.selectedMonth]) state.selectedMonth = fresh[0].date.slice(0,7);
+      editingId=null; ledgerFilter=book; saveState(); render(); toast(fresh.length+'건을 가져왔습니다.');
+    } catch (err) { window.alert('엑셀 가져오기 실패\n'+err.message); }
+  });
   function statChip(label, value, cls) {
     return '<div class="stat-chip"><div class="label">' + label + '</div>' +
       '<div class="value ' + cls + '">' + value + '</div></div>';
@@ -871,7 +888,7 @@
             insight('완료 금액', won(sum(done)), 'requestDoneAmount') +
           '</div></div>' +
 
-        '<div class="card form-card"><div class="card-head"><div><h3 class="card-title">새 정산 요청</h3>' +
+        '<div class="card form-card" id="requestCard"><div class="card-head"><div><h3 class="card-title">새 정산 요청</h3>' +
           '<div class="card-sub">카드로 결제한 날짜와 금액을 적어 요청하세요 · 받을 사람은 서강현으로 고정됩니다</div></div></div>' +
           '<form id="requestForm" autocomplete="off"><div class="form-grid">' +
             '<label class="field"><span>날짜</span><input type="date" id="rDate" value="' + defaultDate + '" min="2026-03-01" max="2026-12-31" required></label>' +
@@ -1035,8 +1052,7 @@
     const addFixed = event.target.closest('[data-add-fixed]');
     if (addFixed) {
       const person = addFixed.getAttribute('data-add-fixed');
-      state.fixed[person].push({ id: uid(), name: '', amount: 0 });
-      saveState(); renderFixed(); return;
+      addFixedItem(person); return;
     }
     const delFixed = event.target.closest('[data-del-fixed]');
     if (delFixed) {
@@ -1093,7 +1109,7 @@
         return;
       }
       if (action === 'backup') {
-        download('우리집가계부_백업_' + new Date().toISOString().slice(0, 10) + '.json',
+        download('이안이네 가계부_백업_' + new Date().toISOString().slice(0, 10) + '.json',
           JSON.stringify(state, null, 2), 'application/json');
         toast('백업 파일을 받았습니다.');
       }
@@ -1126,7 +1142,7 @@
     if (target.hasAttribute('data-fixed-amount')) {
       const person = target.getAttribute('data-person');
       const item = (state.fixed[person] || []).filter(function (entry) { return entry.id === target.getAttribute('data-fixed-amount'); })[0];
-      if (item) { const value = parseMoney(target.value); item.amount = value === null ? 0 : value; saveState(); }
+      if (item) { const value = parseMoney(target.value); item.amount = value; saveState(); }
       return;
     }
     if (target.hasAttribute('data-field')) {
@@ -1147,7 +1163,9 @@
     if (!target.hasAttribute || !(target.hasAttribute('data-field') || target.hasAttribute('data-fixed-amount') ||
         target.id === 'fAmount' || target.id === 'rAmount')) return;
     const value = parseMoney(target.value);
-    target.value = value === null ? '' : fmt(value);
+    if (target.dataset.field === 'balanceOverride' && value === null) {
+      target.value = fmt(settlementFor(target.dataset.month).livingBalance);
+    } else target.value = value === null ? '' : fmt(value);
   });
 
   document.addEventListener('change', function (event) {
@@ -1270,7 +1288,7 @@
       ];
       lines.push(cells.map(function (cell) { return '"' + String(cell).replace(/"/g, '""') + '"'; }).join(','));
     });
-    download('우리집가계부_전체내역.csv', lines.join('\r\n'), 'text/csv', true);
+    download('이안이네 가계부_전체내역.csv', lines.join('\r\n'), 'text/csv', true);
   }
 
   /* ---------- 시작 ---------- */

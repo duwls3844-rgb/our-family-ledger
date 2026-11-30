@@ -453,12 +453,144 @@ input.name-input:hover { border-color: var(--line-strong); background: var(--sur
   .form-grid .span-2 { grid-column: span 2; }
 }
 @media (max-width: 560px) {
-  .grid-4 { grid-template-columns: 1fr; }
-  .insight-grid, .data-actions { grid-template-columns: 1fr; }
+  .sidebar { padding: 10px 16px; }
+  .brand { padding: 0; }
+  .sidebar .nav {
+    position: fixed; inset: auto 0 0; z-index: 40; display: grid;
+    grid-template-columns: repeat(6,minmax(0,1fr)); gap: 0; background: #15382f;
+    padding-bottom: env(safe-area-inset-bottom,0px);
+  }
+  .nav-item { flex-direction: column; justify-content: center; gap: 1px; padding: 5px 0; min-height: 56px; font-size: clamp(10px,2.8vw,12px); border-radius: 0; }
+  .nav-item:hover { transform: none; }
+  .nav-item.active::before { inset: 0 20% auto; width: auto; height: 3px; }
+  .content { padding: 14px 12px calc(80px + env(safe-area-inset-bottom,0px)); }
+  .topbar { flex-wrap: wrap; gap: 8px; }
+  .field input, .field select, .auth-field input { font-size: 16px; min-height: 44px; }
+  .grid-4, .insight-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .data-actions { grid-template-columns: 1fr; }
+  .kpi, .insight-grid > div { padding: 14px 10px; }
+  .kpi-value, .insight-value { font-size: clamp(15px,4vw,20px); overflow-wrap: anywhere; }
+  .card { padding: 16px 12px; min-width: 0; }
+  .card-head { flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+  .ledger-switch { flex-wrap: wrap; }
+  .ledger-switch button, .form-actions button, .auth-submit { min-height: 44px; }
+  .form-actions { flex-wrap: wrap; }
+  .form-actions .btn-primary { width: 100%; }
+  .form-actions .muted { line-height: 1.5; }
+  .auth-card { padding: 25px 20px; margin: auto; }
+  .auth-field input { width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 9px; }
+  .auth-gate { align-items: flex-start; }
+  .toast { bottom: calc(70px + env(safe-area-inset-bottom,0px)); max-width: calc(100vw - 24px); }
   .dash-hero { flex-direction: column; align-items: flex-start; }
   .hero-stat { text-align: left; }
   .insight-head { flex-direction: column; align-items: flex-start; }
   .insight-hint { display: block; margin-left: 0; margin-top: 4px; }
+  /* 휴대폰에서는 이번 달 요약을 먼저, 전체 기간은 월결산에서 본다. */
+  .sidebar { padding: 5px 12px; }
+  .brand { gap: 8px; }
+  .brand-mark { width: 25px; height: 25px; border-radius: 7px; font-size: 14px; }
+  .brand-title { font-size: 14px; }
+  .brand-sub, .topbar-title p { display: none; }
+  .topbar { padding: 6px 12px; flex-wrap: nowrap; gap: 5px; }
+  .topbar-title h1, .month-picker { white-space: nowrap; }
+  .month-picker select { width: auto; flex: none; }
+  .form-card summary { cursor: pointer; font-weight: 750; color: var(--primary-dark); padding: 6px 0; }
+  .form-card details[open] summary { margin-bottom: 6px; }
+  .settle-table td:first-child, .settle-table th:first-child { min-width: 0; }
+  #view-requests .insight-item { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px; }
+  .topbar-title h1 { font-size: 18px; }
+  .month-picker { gap: 5px; }
+  .month-picker select { min-width: 0; padding: 6px; min-height: 36px; }
+  .content { padding-top: 8px; }
+  .stack, .grid { gap: 8px; }
+  .card, .insight-strip, .summary-strip { padding: 10px 12px; border-radius: 12px; }
+  .card-head, .insight-head { margin-bottom: 8px; gap: 6px; }
+  .kpi, .insight-grid > div { padding: 8px 10px; border-radius: 10px; }
+  .kpi-value, .kpi-foot { margin-top: 2px; }
+  .dash-hero { padding: 8px 12px; border-radius: 12px; }
+  .dash-hero > div:first-child { display: none; }
+  .hero-stat { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 6px; }
+  .hero-stat .value { font-size: 21px; margin: 0; }
+  #view-dashboard .grid-32 tbody tr:not(.total-row) { display: none; }
+  #view-dashboard .grid-32 th, #view-dashboard .grid-32 td { padding: 6px 5px; }
+  #view-dashboard .grid-32 .card-sub { display: none; }
+  .mini-item { padding: 6px 0; }
+  .empty { padding: 12px; }
+  .empty-icon { display: none; }
+  .bar-list, .form-grid { gap: 8px; }
+  .form-actions { margin-top: 8px; }
+  :is(#entryCard, #requestCard) { border: 1px solid var(--line); padding: 12px; border-radius: 16px; }
+  :is(#entryCard, #requestCard) .card-title { display: flex; align-items: center; gap: 7px; }
+  :is(#entryCard, #requestCard) .card-title::before { content: ""; width: 5px; height: 15px; background: var(--primary); border-radius: 3px; }
+  :is(#entryCard, #requestCard) .card-sub, #entryCard .form-actions .muted { display: none; }
+  :is(#entryForm, #requestForm) .form-grid { grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); gap: 5px; align-items: stretch; }
+  :is(#entryForm, #requestForm) .field, :is(#entryForm, #requestForm) .span-2 {
+    grid-column: auto; gap: 0; justify-content: center; padding: 3px 8px;
+    border: 1px solid transparent; border-radius: 9px; background: var(--surface-soft);
+  }
+  :is(#entryForm, #requestForm) .field:focus-within { border-color: var(--primary); background: var(--surface); }
+  :is(#entryForm, #requestForm) .field input, :is(#entryForm, #requestForm) .field select {
+    min-width: 0; min-height: 26px; height: 26px; padding: 0; border: 0; border-radius: 0;
+    box-shadow: none; background: transparent; color: var(--ink); font-size: 16px;
+  }
+  :is(#entryForm, #requestForm) #fAmount { font-weight: 750; font-variant-numeric: tabular-nums; }
+  :is(#entryForm, #requestForm) .btn-primary { min-height: 40px; border-radius: 10px; }
+  #requestForm .field.span-2 { grid-column: 1 / -1; }
+  #view-monthly .stat-chips { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 12px; }
+  #view-monthly .stat-chip { display: flex; align-items: baseline; justify-content: space-between; gap: 3px; min-width: 0; padding: 2px 0; border: 0; background: transparent; }
+  #view-monthly .stat-chip .value { margin: 0; font-size: 14px; }
+}
+@media (max-width: 560px) {
+  .app-shell {
+    height: 100vh; height: 100dvh; min-height: 0;
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    overflow: hidden;
+  }
+  .main, .content, .view:not(.hidden), .view > .stack {
+    display: flex; flex-direction: column; flex: 1; min-height: 0;
+  }
+  .content { width: 100%; padding-bottom: 6px; }
+  .topbar, #view-fixed .summary-strip { flex: none; }
+  .view > .stack { overflow-y: auto; overscroll-behavior-y: contain; }
+  .view:not(#view-fixed) > .stack > * { flex: none; }
+  .view:not(#view-fixed) .table-wrap, .view .mini-list, .view .bar-list, .view .data-actions {
+    overflow: auto; max-height: 36vh; max-height: clamp(144px,36dvh,320px);
+  }
+  .view:not(#view-fixed) .card:has(> .table-wrap),
+  .view .card:has(> .mini-list), .view .card:has(> .bar-list) {
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .view .table-wrap thead th { position: sticky; top: 0; z-index: 2; }
+  .view .table-wrap:focus-within { scroll-padding-top: 34px; }
+  #view-fixed .grid-2 { flex: 1; min-height: 0; grid-template-rows: repeat(2,minmax(0,1fr)); }
+  #view-fixed .grid-2 > .card { display: flex; flex-direction: column; min-height: 0; }
+  #view-fixed .card-head, #view-fixed .fixed-total { flex: none; }
+  #view-fixed .fixed-total { margin-top: 4px; padding-top: 4px; }
+  #view-fixed .table-wrap { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  #view-fixed thead th { position: sticky; top: 0; z-index: 1; }
+  #view-fixed th, #view-fixed td { padding: 4px 5px; }
+}
+/* 키보드가 열리는 등 높이가 매우 낮으면 항목을 가리지 않는다. */
+@media (max-width: 560px) and (max-height: 540px) {
+  #view-fixed > .stack { overflow-y: auto; }
+  #view-fixed .grid-2 { flex: none; min-height: 350px; }
+}
+@media (max-width: 560px) {
+  #view-monthly .table-wrap table, #view-monthly .table-wrap tbody { display: block; width: 100%; }
+  #view-monthly .table-wrap thead { display: none; }
+  #view-monthly tr[data-row-id] {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(84px,auto);
+    grid-template-areas: "date amount" "note actions";
+    align-items: center; gap: 2px 8px; padding: 6px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #view-monthly tr[data-row-id] td { min-width: 0; border: 0; padding: 0; overflow-wrap: anywhere; }
+  #view-monthly tr[data-row-id] td:first-child { grid-area: date; color: var(--ink-soft); font-size: 11px; }
+  #view-monthly tr[data-row-id] td:nth-child(2) { grid-area: note; }
+  #view-monthly tr[data-row-id] td.num { grid-area: amount; font-weight: 750; }
+  #view-monthly tr[data-row-id] td.num:not(.positive):not(.negative) { display: none; }
+  #view-monthly tr[data-row-id] td:last-child { grid-area: actions; }
+  #view-monthly .row-actions button { min-width: 36px; min-height: 36px; }
 }
 @media print {
   .sidebar, .topbar-actions, .btn, .row-actions, .form-card { display: none !important; }

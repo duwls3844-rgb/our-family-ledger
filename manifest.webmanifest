@@ -1,6 +1,6 @@
 {
-  "name": "우리집 공용 가계부",
-  "short_name": "우리집가계부",
+  "name": "이안이네 가계부",
+  "short_name": "이안이네 가계부",
   "description": "서강현·송여진 부부가 함께 쓰는 공용 가계부",
   "start_url": "./index.html",
   "scope": "./",
