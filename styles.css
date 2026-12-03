@@ -634,3 +634,23 @@ body,.auth-gate{background:var(--bg)}.sidebar{background:#fff;color:var(--ink);b
   .app-shell{padding-bottom:calc(64px + max(8px,calc(env(safe-area-inset-bottom,0px) - 18px)))}
   .toast{bottom:calc(74px + max(8px,calc(env(safe-area-inset-bottom,0px) - 18px)))}
 }
+
+/* v33: compact storage summary and dedicated notification settings */
+.data-storage-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.data-storage-grid .stat-chip{min-width:0;padding:10px 12px;border:0;background:var(--surface-soft)}
+.data-storage-grid .stat-chip .value{font-size:16px;overflow-wrap:anywhere}
+.data-storage-grid .stat-chip:nth-child(5){grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.data-storage-grid .stat-chip:nth-child(5) .value{font-size:12px;font-weight:650;margin:0;text-align:right;min-width:0}
+.push-settings-actions{display:flex;flex-wrap:wrap;gap:8px}
+.push-settings-actions .btn{flex:1;min-width:0;min-height:42px;white-space:normal}
+.app-version{color:var(--ink-soft);font-size:11px;margin-top:12px}
+#requestForm #rNoteHint:empty{display:none}
+@media(max-width:560px){
+  .data-storage-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  .data-storage-grid .stat-chip{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:7px 9px;border-radius:8px}
+  .data-storage-grid .stat-chip .label{font-size:10px;white-space:nowrap}
+  .data-storage-grid .stat-chip .value{font-size:13px;margin:0;text-align:right}
+  .data-storage-grid .stat-chip:nth-child(5) .value{font-size:11px}
+  #view-data .settle-note{font-size:10px;line-height:1.5}
+  .push-settings-actions .btn{font-size:11px;padding:8px 5px}
+}
