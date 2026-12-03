@@ -1,4 +1,4 @@
-const CACHE = 'our-family-ledger-v22';
+const CACHE = 'our-family-ledger-v23';
 
 const CORE = [
   './',
@@ -48,5 +48,17 @@ self.addEventListener('fetch', function (event) {
       caches.open(CACHE).then(function (cache) { cache.put(request, copy); });
       return response;
     });
+  }));
+});
+
+self.addEventListener('push', function(event) {
+  event.waitUntil(self.registration.showNotification('우리집 가계부', {body:'가계부에 새로운 알림이 있어요!', icon:'./icons/icon-192.png', tag:'family-ledger'}));
+});
+self.addEventListener('notificationclick', function(event) {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({type:'window', includeUncontrolled:true}).then(function(windows) {
+    const home = new URL('./', self.registration.scope).href;
+    const existing = windows.find(function(client) { return client.url.startsWith(home); });
+    return existing ? existing.focus() : self.clients.openWindow(home);
   }));
 });
