@@ -1,4 +1,4 @@
-const CACHE = 'our-family-ledger-v23';
+const CACHE = 'our-family-ledger-v26';
 
 const CORE = [
   './',
@@ -52,7 +52,11 @@ self.addEventListener('fetch', function (event) {
 });
 
 self.addEventListener('push', function(event) {
-  event.waitUntil(self.registration.showNotification('우리집 가계부', {body:'가계부에 새로운 알림이 있어요!', icon:'./icons/icon-192.png', tag:'family-ledger'}));
+  let message = {};
+  try { message = event.data ? event.data.json() : {}; } catch (_) {}
+  const title = typeof message.title === 'string' ? message.title.slice(0,100) : '우리집 가계부';
+  const body = typeof message.body === 'string' ? message.body.slice(0,300) : '가계부에 새로운 알림이 있어요!';
+  event.waitUntil(self.registration.showNotification(title, {body, icon:'./icons/icon-192.png'}));
 });
 self.addEventListener('notificationclick', function(event) {
   event.notification.close();
