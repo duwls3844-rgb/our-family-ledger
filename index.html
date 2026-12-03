@@ -105,11 +105,11 @@
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="seed-data.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=24"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('./sw.js').catch(function () {});
+        navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'}).then(function(reg) { return reg.update(); }).catch(function () {});
       });
     }
   </script>
