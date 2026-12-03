@@ -174,7 +174,7 @@
   }
 
   /* ---------- 클라우드 동기화 ---------- */
-  let ledgerPushMessage = '알림 등록 도우미 v29';
+  let ledgerPushMessage = '알림 등록 도우미 v31';
   let ledgerPushBusy = false;
   function ledgerPushStatus(message) { ledgerPushMessage = message; const status = document.getElementById('ledgerPushStatus'); if (status) status.textContent = message; }
   function pushTimeout(promise, ms = 15000) { let timer; return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('응답 시간 초과')),ms);})]).finally(()=>clearTimeout(timer)); }
