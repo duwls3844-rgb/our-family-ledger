@@ -174,7 +174,7 @@
   }
 
   /* ---------- 클라우드 동기화 ---------- */
-  let ledgerPushMessage = '알림 등록 도우미 v32';
+  let ledgerPushMessage = '알림 등록 도우미 v33';
   let ledgerPushBusy = false;
   function ledgerPushStatus(message) { ledgerPushMessage = message; const status = document.getElementById('ledgerPushStatus'); if (status) status.textContent = message; }
   function pushTimeout(promise, ms = 15000) { let timer; return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('응답 시간 초과')),ms);})]).finally(()=>clearTimeout(timer)); }
@@ -932,7 +932,7 @@
       '<div class="stack">' +
         '<div class="insight-strip">' +
           '<div class="insight-head"><div><span class="insight-month">정산 요청 현황</span>' +
-            '<span class="insight-hint">요청 상태에서는 생활비 내역에 반영되지 않습니다</span></div></div>' +
+            '</div></div>' +
           '<div class="insight-grid">' +
             insight('요청 대기', pending.length + '건', 'requestPending') +
             insight('받을 금액', won(sum(pending)), 'requestPendingAmount') +
@@ -941,7 +941,7 @@
           '</div></div>' +
 
         '<div class="card form-card" id="requestCard"><div class="card-head"><div><h3 class="card-title">새 정산 요청</h3>' +
-          '<div class="card-sub">카드로 결제한 날짜와 금액을 적어 요청하세요 · 받을 사람은 서강현으로 고정됩니다</div></div></div>' +
+          '</div></div>' +
           '<form id="requestForm" autocomplete="off"><div class="form-grid">' +
             '<label class="field"><span>날짜</span><input type="date" id="rDate" value="' + defaultDate + '" min="2026-03-01" max="2026-12-31" required></label>' +
             '<label class="field"><span>카드 결제자</span><select id="rPayer">' + PEOPLE.map(function (person) {
@@ -953,10 +953,10 @@
             }).join('') + '</select></label>' +
             '<label class="field span-2"><span>내용</span><input type="text" id="rNote" placeholder="예: 이안이 기저귀 쿠팡 결제"></label>' +
           '</div><div class="form-actions"><button class="btn btn-primary" type="submit">요청하기</button>' +
-            '<span class="muted" style="font-size:11px"><span id="rNoteHint">내용은 생략할 수 있습니다</span> · 요청 후 상대가 돈을 주면 아래에서 «완료 처리»를 누르세요.</span></div></form></div>' +
+            '<span class="muted" style="font-size:11px" id="rNoteHint" aria-live="polite"></span></div></form></div>' +
 
         '<div class="card request-list-card"><div class="card-head"><div><h3 class="card-title">정산 요청 목록</h3>' +
-          '<div class="card-sub">요청 대기에서 «완료 처리»를 누르면 완료 목록으로 넘어갑니다 · 해당 월 생활비 통장 지출로 자동 등록</div></div>' +
+          '</div>' +
           '<div class="ledger-switch">' +
             [['전체', state.requests.length], ['요청', pending.length], ['완료', done.length]].map(function (item) {
               const filter = item[0];
@@ -966,36 +966,7 @@
             }).join('') +
           '</div></div>' + tableHtml + '</div>' +
 
-        '<div class="card"><div class="card-head"><div><h3 class="card-title">이렇게 사용하세요</h3></div></div>' +
-          '<div class="settle-note">1. 각자 카드로 생활비를 쓰면 <code>정산 요청</code>에 날짜·금액·내용을 적어 요청합니다.<br>' +
-          '2. 아직 생활비 통장에서는 빠져나가지 않으므로 <code>월별 내역</code>에는 표시되지 않습니다.<br>' +
-          '3. 돈을 받거나 상대에게 준 뒤 <code>완료 처리</code>를 누르면, 그 날짜의 달에 생활비 통장 지출로 자동으로 들어갑니다.<br>' +
-          '4. 완료된 내역은 <code>내역 보기</code>로 바로 확인할 수 있습니다.</div></div>' +
       '</div>';
-    const pushButton = document.createElement('button');
-    pushButton.type = 'button'; pushButton.className = 'btn btn-sm'; pushButton.textContent = '이 기기 알림 켜기';
-    pushButton.addEventListener('click', async function () { pushButton.disabled = true; try { if (await enableLedgerPush()) pushButton.textContent = '이 기기 알림 등록 완료'; } finally { pushButton.disabled = false; } });
-    if (cloudUser) {
-      const card = document.getElementById('requestCard');
-      card.appendChild(pushButton);
-      const testButton = document.createElement('button');
-      testButton.type = 'button'; testButton.className = 'btn btn-sm'; testButton.textContent = '내 폰에 테스트 알림 보내기';
-      testButton.addEventListener('click', async function () {
-        testButton.disabled = true;
-        try {
-          if (!await enableLedgerPush()) return;
-          ledgerPushStatus('테스트 알림 발송 중…');
-          const result = await pushTimeout(cloud.functions.invoke('send-push', {body:{action:'test-self'}}),30000);
-          if (result.error) throw new Error('테스트 발송 오류');
-          const sent = Number(result.data?.sent || 0);
-          const failed = Number(result.data?.failed || 0);
-          const message = sent ? '푸시 서버 전송 성공 ' + sent + '건 · 알림 센터를 확인해 주세요' : '전송 실패 또는 등록 기기 없음 (' + failed + '건 실패)'; ledgerPushStatus(message); toast(message);
-        } catch(e) { ledgerPushStatus(e.message || '테스트 실패'); toast(e.message || '테스트 실패'); }
-        finally { testButton.disabled = false; }
-      });
-      card.appendChild(testButton);
-      const pushStatus = document.createElement('div'); pushStatus.id = 'ledgerPushStatus'; pushStatus.className = 'muted'; pushStatus.style.cssText = 'font-size:12px;padding:8px;overflow-wrap:anywhere'; pushStatus.textContent = ledgerPushMessage; card.appendChild(pushStatus);
-    }
     updateRequestSubmitState();
   }
   function updateRequestSubmitState() {
@@ -1007,7 +978,7 @@
     const hint = document.getElementById('rNoteHint');
     const needsNote = category && category.value === '기타';
     if (button) button.disabled = !!(needsNote && !note.value.trim());
-    if (hint) hint.textContent = needsNote ? '기타는 내용을 꼭 입력해 주세요' : '내용은 생략할 수 있습니다';
+    if (hint) hint.textContent = needsNote ? '기타는 내용을 꼭 입력해 주세요' : '';
   }
   function completeRequest(id) {
     const request = state.requests.filter(function (item) { return item.id === id; })[0];
@@ -1069,7 +1040,7 @@
       '<div class="stack">' +
         '<div class="card"><div class="card-head"><div><h3 class="card-title">저장 상태</h3>' +
           '<div class="card-sub">' + (cloudUser ? '로그인한 두 사람의 기기에서 자동으로 동기화됩니다' : '모든 입력은 이 브라우저에 자동으로 저장됩니다') + '</div></div></div>' +
-          '<div class="stat-chips">' +
+          '<div class="stat-chips data-storage-grid">' +
             statChip('저장된 내역', count + '건', '') +
             statChip('저장 용량', size, '') +
             statChip('고정지출 항목', (state.fixed['서강현'] || []).length + (state.fixed['송여진'] || []).length + '개', '') +
@@ -1088,9 +1059,34 @@
           dataAction('csv', '▤', 'CSV 내보내기', '엑셀에서 열 수 있는 전체 내역 파일을 만듭니다.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v33</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 
+    const pushButton = document.createElement('button');
+    pushButton.type = 'button'; pushButton.className = 'btn btn-sm'; pushButton.textContent = '이 기기 알림 켜기';
+    pushButton.addEventListener('click', async function () { pushButton.disabled = true; try { if (await enableLedgerPush()) pushButton.textContent = '이 기기 알림 등록 완료'; } finally { pushButton.disabled = false; } });
+    if (cloudUser) {
+      const card = document.getElementById('pushSettingsCard');
+      card.querySelector('.push-settings-actions').appendChild(pushButton);
+      const testButton = document.createElement('button');
+      testButton.type = 'button'; testButton.className = 'btn btn-sm'; testButton.textContent = '내 폰에 테스트 알림 보내기';
+      testButton.addEventListener('click', async function () {
+        testButton.disabled = true;
+        try {
+          if (!await enableLedgerPush()) return;
+          ledgerPushStatus('테스트 알림 발송 중…');
+          const result = await pushTimeout(cloud.functions.invoke('send-push', {body:{action:'test-self'}}),30000);
+          if (result.error) throw new Error('테스트 발송 오류');
+          const sent = Number(result.data?.sent || 0);
+          const failed = Number(result.data?.failed || 0);
+          const message = sent ? '푸시 서버 전송 성공 ' + sent + '건 · 알림 센터를 확인해 주세요' : '전송 실패 또는 등록 기기 없음 (' + failed + '건 실패)'; ledgerPushStatus(message); toast(message);
+        } catch(e) { ledgerPushStatus(e.message || '테스트 실패'); toast(e.message || '테스트 실패'); }
+        finally { testButton.disabled = false; }
+      });
+      card.querySelector('.push-settings-actions').appendChild(testButton);
+      const pushStatus = document.createElement('div'); pushStatus.id = 'ledgerPushStatus'; pushStatus.className = 'muted'; pushStatus.style.cssText = 'font-size:12px;padding:8px;overflow-wrap:anywhere'; pushStatus.textContent = ledgerPushMessage; card.appendChild(pushStatus);
+    }
     const installButton = document.querySelector('[data-data-action="install"]');
     if (installButton) installButton.hidden = !installPrompt;
   }
