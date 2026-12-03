@@ -951,7 +951,24 @@
     const pushButton = document.createElement('button');
     pushButton.type = 'button'; pushButton.className = 'btn btn-sm'; pushButton.textContent = '이 기기 알림 켜기';
     pushButton.addEventListener('click', enableLedgerPush);
-    if (cloudUser) document.getElementById('requestCard').appendChild(pushButton);
+    if (cloudUser) {
+      const card = document.getElementById('requestCard');
+      card.appendChild(pushButton);
+      const testButton = document.createElement('button');
+      testButton.type = 'button'; testButton.className = 'btn btn-sm'; testButton.textContent = '내 폰에 테스트 알림 보내기';
+      testButton.addEventListener('click', async function () {
+        testButton.disabled = true;
+        try {
+          const result = await cloud.functions.invoke('send-push', {body:{action:'test-self'}});
+          if (result.error) throw new Error('테스트 발송 오류');
+          const sent = Number(result.data?.sent || 0);
+          const failed = Number(result.data?.failed || 0);
+          toast(sent ? '푸시 서버 전송 성공 ' + sent + '건 · 알림 센터를 확인해 주세요' : '전송 실패 또는 등록 기기 없음 (' + failed + '건 실패)');
+        } catch(e) { toast(e.message || '테스트 실패'); }
+        finally { testButton.disabled = false; }
+      });
+      card.appendChild(testButton);
+    }
     updateRequestSubmitState();
   }
   function updateRequestSubmitState() {
