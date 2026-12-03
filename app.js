@@ -16,6 +16,8 @@
 
   const PAGE_INFO = {
     dashboard: ['대시보드', '우리집 돈의 흐름을 한눈에 확인하세요'],
+    calendar: ['달력', '날짜별 수입과 지출'],
+    analysis: ['소비 분석', '생활비 지출 흐름과 예산'],
     fixed: ['고정지출 관리', '매월 빠지는 고정지출을 등록하고 관리하세요'],
     settlement: ['월별 결산', '수입·고정지출·용돈·생활비를 월 단위로 정리하세요'],
     monthly: ['월별 생활비 내역', '날짜·금액·내용을 입력하면 잔액이 자동으로 계산됩니다'],
@@ -25,6 +27,8 @@
 
   let state = loadState();
   let currentView = 'dashboard';
+  let calendarDay = '';
+  let calendarBook = 'main';
   let editingId = null;
   let ledgerFilter = 'main';
   let requestFilter = '전체';
@@ -461,6 +465,8 @@
     refreshSidebarBudget();
 
     if (currentView === 'dashboard') renderDashboard();
+    if (currentView === 'calendar') renderCalendar();
+    if (currentView === 'analysis') renderAnalysis();
     if (currentView === 'fixed') renderFixed();
     if (currentView === 'settlement') renderSettlement();
     if (currentView === 'monthly') renderMonthly();
@@ -476,78 +482,76 @@
   function valueOrDash(value, hasValue) { return hasValue ? fmt(value) : '—'; }
 
   /* ---------- 대시보드 ---------- */
-  function renderDashboard() {
-    const key = state.selectedMonth;
-    const month = Number(key.slice(5));
-    const stats = getMonthStats(key);
-    const settle = settlementFor(month);
-    const incomeValue = settle.incomeTotal > 0 ? settle.incomeTotal : stats.income;
-    const categories = Object.keys(stats.categories).sort(function (a, b) { return stats.categories[b] - stats.categories[a]; });
-    const maxCategory = categories.length ? stats.categories[categories[0]] : 1;
-    const settleRows = settlementTableData();
 
-    let categoryHtml = categories.length === 0
-      ? '<div class="empty"><span class="empty-icon">◔</span><div class="empty-title">아직 지출 내역이 없어요</div><div>월별 내역에서 첫 지출을 입력해 보세요.</div></div>'
-      : '<div class="bar-list">' + categories.slice(0, 6).map(function (name) {
-          const value = stats.categories[name];
-          const percent = Math.round(value / maxCategory * 100);
-          return '<div class="bar-item">' +
-            '<div class="bar-item-top"><span class="bar-item-name">' + esc(name) + '</span>' +
-            '<span class="num strong">' + won(value) + '</span></div>' +
-            '<div class="bar-track"><div class="bar-fill" style="width:' + percent + '%;background:' + (CATEGORY_COLORS[name] || '#9aa7a1') + '"></div></div></div>';
-        }).join('') + '</div>';
-
-    let recentRows = stats.rows.slice(-7).reverse();
-    let recentHtml = recentRows.length === 0
-      ? '<div class="empty"><span class="empty-icon">✎</span><div class="empty-title">' + monthLabel(key) + ' 내역이 비어 있어요</div><div>아래에서 바로 입력할 수 있습니다.</div></div>'
-      : '<div class="mini-list">' + recentRows.map(function (row) {
-          const isIncome = num(row.income) > 0;
-          const amount = isIncome ? num(row.income) : -num(row.expense);
-          return '<div class="mini-item"><div class="mini-item-main">' +
-            '<div class="mini-item-note">' + esc(row.note || '내용 없음') + '</div>' +
-            '<div class="mini-item-meta">' + esc(row.date || '날짜 미입력') + ' · ' + esc(row.category || '기타') +
-            (row.ledger === 'asanpay' ? ' · 아산페이' : '') + '</div></div>' +
-            '<div class="mini-item-amount ' + numberClass(amount) + '">' + signed(amount) + '</div></div>';
-        }).join('') + '</div>';
-
-    document.getElementById('view-dashboard').innerHTML =
-      '<div class="stack">' +
-        '<div class="dash-hero"><div><h2>' + monthLabel(key) + ' 이안이네 가계부</h2>' +
-          '<p>수입에서 고정지출을 빼고, 각자 용돈을 남긴 나머지가 생활비 통장으로 들어갑니다.</p></div>' +
-          '<div class="hero-stat"><div class="label">' + monthLabel(key) + ' 생활비 통장 잔액</div>' +
-          '<div class="value">' + won(settle.livingBalance) + '</div></div></div>' +
-
-        '<div class="grid grid-4">' +
-          kpi('이번 달 수입', won(incomeValue), settle.incomeTotal ? '월결산 입력 기준' : '내역 합계 기준', 'blue') +
-          kpi('고정지출 합계', won(settle.fixedTotal), '서강현 ' + fmt(settle.fixed['서강현']) + ' · 송여진 ' + fmt(settle.fixed['송여진']), 'coral') +
-          kpi('남은 생활비 예산', won(getMonthStats(key, 'main').balance), '시작 예산 ' + won(settle.budget), 'gold') +
-          kpi('생활비 입금 가능액', won(settle.available), '잔액 − 용돈 ' + fmt(settle.allowance * 2), '') +
-        '</div>' +
-
-        '<div class="grid grid-32">' +
-          '<div class="card"><div class="card-head"><div><h3 class="card-title">월별 결산 요약</h3>' +
-            '<div class="card-sub">고정지출과 생활비 잔액 추이</div></div>' +
-            '<button class="btn btn-sm" data-goto="settlement">전체 보기 →</button></div>' +
-            '<div class="table-wrap"><table><thead><tr><th>구분</th><th class="num">수입</th><th class="num">고정지출</th>' +
-            '<th class="num">입금 가능액</th><th class="num">생활비 잔액</th></tr></thead><tbody>' +
-            settleRows.map(function (row) {
-              return '<tr' + (row.month === month ? ' class="total-row"' : '') + '>' +
-                '<td class="strong">' + row.month + '월</td>' +
-                '<td class="num">' + fmt(row.incomeTotal) + '</td>' +
-                '<td class="num">' + fmt(row.fixedTotal) + '</td>' +
-                '<td class="num">' + fmt(row.available) + '</td>' +
-                '<td class="num ' + numberClass(row.livingBalance) + '">' + fmt(row.livingBalance) + '</td></tr>';
-            }).join('') + '</tbody></table></div></div>' +
-
-          '<div class="card"><div class="card-head"><div><h3 class="card-title">지출 카테고리</h3>' +
-            '<div class="card-sub">' + monthLabel(key) + ' 기준 · 생활비 통장</div></div></div>' + categoryHtml + '</div>' +
-        '</div>' +
-
-          '<div class="card"><div class="card-head"><div><h3 class="card-title">최근 내역</h3>' +
-            '<div class="card-sub">' + monthLabel(key) + ' · 최근 7건</div></div>' +
-            '<button class="btn btn-sm" data-goto="monthly">내역 관리 →</button></div>' + recentHtml + '</div>' +
-      '</div>';
+  function visualCard(title, sub, body, action) {
+    return '<div class="card visual-card"><div class="visual-head"><div><h3>'+title+'</h3><div class="visual-sub">'+sub+'</div></div>'+(action||'')+'</div>'+body+'</div>';
   }
+  function visualLink(view,label) { return '<button type="button" class="visual-link" data-goto="'+view+'">'+label+' ›</button>'; }
+  function visualMonth() {
+    const k=state.selectedMonth, i=MONTH_KEYS.indexOf(k);
+    return '<div class="visual-month"><button type="button" data-vmonth="-1" '+(i<=0?'disabled':'')+' aria-label="이전 달">‹</button><strong>'+esc(k.slice(0,4))+'년 '+monthLabel(k)+'</strong><button type="button" data-vmonth="1" '+(i>=MONTH_KEYS.length-1?'disabled':'')+' aria-label="다음 달">›</button></div>';
+  }
+  function visualRows(rows) {
+    return rows.length ? '<div class="visual-rows">'+rows.map(r=>{
+      const inc=num(r.income), exp=num(r.expense);
+      return '<div class="visual-row"><div><strong>'+esc(r.note||'내용 없음')+'</strong><small>'+esc(r.date||'날짜 미입력')+' · '+esc(r.category||'기타')+(r.ledger==='asanpay'?' · 아산페이':'')+'</small></div><div class="visual-amount">'+(inc?'<span class="positive">+'+won(inc)+'</span>':'')+(exp?'<span class="negative">−'+won(exp)+'</span>':'')+'</div></div>';
+    }).join('')+'</div>' : '<div class="visual-empty">등록된 내역이 없어요</div>';
+  }
+  function visualCategories(stats) {
+    const names=Object.keys(stats.categories).sort((a,b)=>stats.categories[b]-stats.categories[a]);
+    return names.length ? '<div class="visual-ranks">'+names.map((n,i)=>'<div class="visual-rank"><span class="rank-num">'+(i+1)+'</span><div><div class="rank-line"><strong>'+esc(n)+'</strong><strong>'+won(stats.categories[n])+'</strong></div><div class="visual-track"><span style="width:'+Math.min(100,stats.categories[n]/stats.expense*100)+'%;background:'+ (CATEGORY_COLORS[n]||'#3182f6')+'"></span></div><small>'+Math.round(stats.categories[n]/stats.expense*100)+'%</small></div></div>').join('')+'</div>' : '<div class="visual-empty">아직 지출이 없어요</div>';
+  }
+  function visualFlow(settle) {
+    const income=Math.max(0,settle.incomeTotal), fixed=Math.max(0,settle.fixedTotal), allowance=Math.max(0,settle.allowance*2), available=Math.max(0,settle.available), total=fixed+allowance+available;
+    if(!income&&!total)return '<div class="visual-empty">월결산에 수입과 고정지출을 입력하면 흐름이 표시돼요</div>';
+    const parts=[['고정지출',fixed,'#e28e92'],['부부 용돈',allowance,'#e8b875'],['생활비 입금 가능액',available,'#70ae91']].filter(p=>p[1]>0);
+    let y=22;
+    const paths=parts.map((p,i)=>{const h=total?118*p[1]/total:0, top=22+i*12+(y-22); const path='<path d="M 91 '+y+' C 138 '+y+' 151 '+top+' 194 '+top+' L 194 '+(top+h)+' C 151 '+(top+h)+' 138 '+(y+h)+' 91 '+(y+h)+' Z" fill="'+p[2]+'" opacity=".33"/><rect x="194" y="'+top+'" width="8" height="'+h+'" rx="3" fill="'+p[2]+'"/>';y+=h;return path;}).join('');
+    return '<div class="visual-flow"><svg viewBox="0 0 300 174" role="img" aria-label="월결산 수입과 배분 흐름"><rect x="80" y="22" width="11" height="118" rx="5" fill="#3182f6"/>'+paths+'<text x="5" y="67" fill="#6b7684" font-size="11">총수입</text><text x="5" y="84" fill="#191f28" font-size="12" font-weight="bold">'+fmt(income/10000)+'만</text></svg><div class="flow-legend">'+parts.map(p=>'<div><span style="background:'+p[2]+'"></span>'+p[0]+'<strong>'+won(p[1])+'</strong></div>').join('')+'</div></div>'+(settle.available<0?'<div class="visual-warning">수입 대비 부족액 '+won(-settle.available)+'</div>':'');
+  }
+  function visualTrend(key,stats) {
+    const days=new Date(Number(key.slice(0,4)),Number(key.slice(5)),0).getDate(), daily=Array(days).fill(0);
+    stats.rows.forEach(r=>{const d=Number(String(r.date||'').slice(8,10));if(String(r.date||'').slice(0,7)===key&&d>=1&&d<=days)daily[d-1]+=num(r.expense);});
+    let sum=0; const totals=[0,...daily.map(v=>(sum+=v))], max=Math.max(1,...totals);
+    const points=totals.map((v,i)=>[5+i*290/days,100-90*v/max]);
+    const line=points.map(p=>p.join(',')).join(' ');
+    return '<svg class="visual-trend" viewBox="0 0 300 110" role="img" aria-label="일별 누적 지출"><polygon points="5,100 '+line+' 295,100" fill="#e8f1fe"/><polyline points="'+line+'" fill="none" stroke="#3182f6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg><div class="visual-axis"><span>'+monthLabel(key)+' 1일</span><span>'+monthLabel(key)+' '+days+'일</span></div>';
+  }
+  function visualBudget(settle,stats) {
+    const budget=settle.budget, used=Math.max(0,stats.expense-stats.income), percent=budget>0?Math.round(used/budget*100):0;
+    return '<div class="visual-budget"><div class="rank-line"><span>시작 예산 '+won(budget)+'</span><strong>잔액 '+won(stats.balance)+'</strong></div>'+(budget>0?'<div class="visual-track"><span style="width:'+Math.min(100,percent)+'%;background:'+(percent>100?'#f04452':'#3182f6')+'"></span></div><small>순지출 기준 '+percent+'% 사용</small>':'<small>월결산에서 생활비 예산을 설정해 주세요</small>')+'</div>';
+  }
+  function renderDashboard() {
+    const key=state.selectedMonth, main=getMonthStats(key,'main'), settle=settlementFor(Number(key.slice(5))), pending=state.requests.filter(r=>r.status==='요청'), total=pending.reduce((s,r)=>s+num(r.amount),0);
+    document.getElementById('view-dashboard').innerHTML='<div class="stack visual-stack">'+visualMonth()+
+      '<div class="card visual-card visual-hero"><div class="visual-sub">이번 달 남은 생활비</div><div class="visual-big">'+won(main.balance)+'</div><div class="visual-pair"><div><small>부부 총수입 · 월결산</small><strong class="positive">'+won(settle.incomeTotal)+'</strong></div><div><small>생활비 지출 · 실내역</small><strong>'+won(main.expense)+'</strong></div></div>'+visualBudget(settle,main)+'</div>'+
+      '<div class="card visual-card visual-shortcuts"><button data-goto="monthly"><span>＋</span>내역 입력</button><button data-goto="requests"><span>⇄</span>정산 요청</button><button data-goto="calendar"><span>▦</span>달력</button><button data-goto="analysis"><span>▥</span>소비 분석</button></div>'+
+      visualCard('정산 현황','전체 기간 · 처리 대기 '+pending.length+'건','<div class="visual-big compact">'+won(total)+'</div><button class="btn btn-primary visual-full" data-goto="requests">정산 요청 확인하기</button>')+
+      visualCard('번 돈은 이렇게 흘렀어요','월결산 기준 · 생활비 입금 전 배분',visualFlow(settle),visualLink('settlement','월결산'))+
+      visualCard('이번 달 생활비 지출','생활비 통장 · 아산페이 제외','<div class="visual-big compact">'+won(main.expense)+'</div>'+visualTrend(key,main),visualLink('analysis','분석'))+
+      visualCard('어디에 많이 썼을까','생활비 통장 · 지출 비중',visualCategories(main),visualLink('analysis','전체'))+
+      visualCard('최근 내역','생활비 통장 · 최근 5건',visualRows(main.rows.slice(-5).reverse()),visualLink('monthly','전체'))+'</div>';
+  }
+  function renderAnalysis() {
+    const key=state.selectedMonth, stats=getMonthStats(key,'main'), settle=settlementFor(Number(key.slice(5))), i=MONTH_KEYS.indexOf(key);
+    const prev=i>0?getMonthStats(MONTH_KEYS[i-1],'main').expense:null, diff=prev===null?'전월 비교 데이터 없음':(stats.expense>=prev?'지난달보다 '+won(stats.expense-prev)+' 더 썼어요':'지난달보다 '+won(prev-stats.expense)+' 덜 썼어요');
+    document.getElementById('view-analysis').innerHTML='<div class="stack visual-stack">'+visualMonth()+visualCard('이번 달 쓴 돈','생활비 통장 · 아산페이 제외','<div class="visual-big">'+won(stats.expense)+'</div><div class="visual-sub">'+diff+'</div>'+visualTrend(key,stats))+visualCard('예산','생활비 통장',visualBudget(settle,stats),visualLink('settlement','설정'))+visualCard('어디에 썼을까','지출 순위',visualCategories(stats))+visualCard('돈의 흐름','월결산 기준',visualFlow(settle),visualLink('settlement','월결산'))+'</div>';
+  }
+  function renderCalendar() {
+    const key=state.selectedMonth, year=Number(key.slice(0,4)), month=Number(key.slice(5)), days=new Date(year,month,0).getDate(), offset=new Date(year,month-1,1).getDay(), stats=getMonthStats(key,calendarBook);
+    if(!calendarDay.startsWith(key+'-')) { const now=new Date(); calendarDay=key+'-'+String(now.getFullYear()===year&&now.getMonth()+1===month?now.getDate():1).padStart(2,'0'); }
+    const byDate={}; stats.rows.forEach(r=>{(byDate[r.date]||(byDate[r.date]=[])).push(r);});
+    let cells=['일','월','화','수','목','금','토'].map(d=>'<div class="cal-week">'+d+'</div>').join('')+'<div></div>'.repeat(offset);
+    for(let d=1;d<=days;d++){const date=key+'-'+String(d).padStart(2,'0'), rows=byDate[date]||[], income=rows.reduce((s,r)=>s+num(r.income),0), expense=rows.reduce((s,r)=>s+num(r.expense),0);cells+='<button type="button" class="cal-cell '+(date===calendarDay?'selected':'')+'" data-cal-day="'+date+'" aria-pressed="'+(date===calendarDay)+'"><span>'+d+'</span>'+(income?'<small class="positive">+'+fmt(income)+'</small>':'')+(expense?'<small class="negative">−'+fmt(expense)+'</small>':'')+'</button>';}
+    document.getElementById('view-calendar').innerHTML='<div class="stack visual-stack">'+visualMonth()+'<div class="card visual-card"><div class="visual-pair"><div><small>수입</small><strong class="positive">'+won(stats.income)+'</strong></div><div><small>지출</small><strong>'+won(stats.expense)+'</strong></div></div><div class="visual-segments">'+[['main','생활비'],['asanpay','아산페이'],['all','전체']].map(p=>'<button type="button" data-cal-book="'+p[0]+'" class="'+(calendarBook===p[0]?'active':'')+'">'+p[1]+'</button>').join('')+'</div><div class="calendar-grid">'+cells+'</div></div>'+visualCard(esc(calendarDay),'선택한 날짜의 실제 거래',visualRows(byDate[calendarDay]||[]),'<button type="button" class="visual-link" data-cal-add>＋ 추가</button>')+'</div>';
+  }
+  document.addEventListener('click',function(e){
+    const m=e.target.closest('[data-vmonth]'), d=e.target.closest('[data-cal-day]'), b=e.target.closest('[data-cal-book]'), add=e.target.closest('[data-cal-add]');
+    if(m){const next=MONTH_KEYS[MONTH_KEYS.indexOf(state.selectedMonth)+Number(m.dataset.vmonth)];if(next){document.getElementById('globalMonth').value=next;document.getElementById('globalMonth').dispatchEvent(new Event('change',{bubbles:true}));}}
+    if(d){calendarDay=d.dataset.calDay;renderCalendar();}
+    if(b){calendarBook=b.dataset.calBook;renderCalendar();}
+    if(add){currentView='monthly';editingId=null;ledgerFilter=calendarBook==='asanpay'?'asanpay':'main';render();document.getElementById('fDate').value=calendarDay;document.getElementById('fLedger').value=ledgerFilter;document.getElementById('entryCard').scrollIntoView({block:'start'});}
+  });
   function kpi(label, value, foot, tone) {
     return '<div class="kpi ' + tone + '"><div class="kpi-label">' + label + '</div>' +
       '<div class="kpi-value">' + value + '</div><div class="kpi-foot">' + foot + '</div></div>';
