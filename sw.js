@@ -1,4 +1,4 @@
-const CACHE = 'our-family-ledger-v30';
+const CACHE = 'our-family-ledger-v31';
 
 const CORE = [
   './',
