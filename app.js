@@ -188,13 +188,13 @@
       toast('이 기기의 알림을 등록했습니다');
     } catch(e) { toast(e.message || '알림 등록 실패'); }
   }
-  async function notifyLedgerPartner() {
+  async function notifyLedgerPartner(kind, requestId) {
     if (!cloud || !cloudReady) return;
     try {
       clearTimeout(cloudTimer);
       cloudTimer = null;
       if (!await pushCloudState()) return;
-      const result = await cloud.functions.invoke('send-push', {body:{action:'send'}});
+      const result = await cloud.functions.invoke('send-push', {body:{action:'send',kind,requestId}});
       if (result.error) console.warn('알림 발송 실패');
     } catch(e) { console.warn('알림 발송 실패'); }
   }
@@ -1002,7 +1002,7 @@
     saveState();
     render();
     toast('완료 목록으로 이동했습니다 · ' + monthLabel(monthKey) + ' 생활비 내역에 지출 등록 완료');
-    void notifyLedgerPartner();
+    void notifyLedgerPartner('complete', request.id);
   }
   function deleteRequest(id) {
     const request = state.requests.filter(function (item) { return item.id === id; })[0];
@@ -1258,8 +1258,9 @@
       const category = document.getElementById('rCategory').value;
       if (!date || !amount || amount <= 0) { toast('날짜와 금액을 입력해 주세요.'); return; }
       if (category === '기타' && !note) { toast('카테고리가 기타일 때는 내용을 입력해 주세요.'); return; }
+      const newRequestId = uid();
       state.requests.push({
-        id: uid(), date: date, payer: payer, target: '서강현',
+        id: newRequestId, date: date, payer: payer, target: '서강현',
         amount: amount, category: category, note: note,
         status: '요청', createdAt: new Date().toISOString(), entryId: null
       });
@@ -1269,7 +1270,7 @@
       const pendingCard = document.querySelector('#view-requests .request-list-card');
       if (pendingCard) pendingCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
       toast('요청 대기에 등록했습니다. 받은 뒤 «완료 처리»를 눌러 주세요.');
-      void notifyLedgerPartner();
+      void notifyLedgerPartner('request', newRequestId);
       return;
     }
     if (event.target.id !== 'entryForm') return;
