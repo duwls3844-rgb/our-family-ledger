@@ -184,9 +184,12 @@
       let sub = await registration.pushManager.getSubscription();
       if (!sub) sub = await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw, c=>c.charCodeAt(0))});
       const result = await cloud.from('push_subscriptions').upsert({user_id:cloudUser.id,endpoint:sub.endpoint,subscription:sub.toJSON()},{onConflict:'endpoint'});
-      if (result.error) throw new Error('기기 등록 실패');
-      toast('이 기기의 알림을 등록했습니다');
-    } catch(e) { toast(e.message || '알림 등록 실패'); }
+      if (result.error) throw new Error('기기 등록 실패 (' + (result.error.code || '서버 오류') + ')');
+      const verified = await cloud.from('push_subscriptions').select('id').eq('user_id',cloudUser.id).eq('endpoint',sub.endpoint).maybeSingle();
+      if (verified.error || !verified.data) throw new Error('서버에서 등록을 확인하지 못했습니다');
+      toast('이 기기의 알림 등록 완료');
+      return true;
+    } catch(e) { toast(e.message || '알림 등록 실패'); return false; }
   }
   async function notifyLedgerPartner(kind, requestId) {
     if (!cloud || !cloudReady) return;
@@ -950,7 +953,7 @@
       '</div>';
     const pushButton = document.createElement('button');
     pushButton.type = 'button'; pushButton.className = 'btn btn-sm'; pushButton.textContent = '이 기기 알림 켜기';
-    pushButton.addEventListener('click', enableLedgerPush);
+    pushButton.addEventListener('click', async function () { pushButton.disabled = true; try { if (await enableLedgerPush()) pushButton.textContent = '이 기기 알림 등록 완료'; } finally { pushButton.disabled = false; } });
     if (cloudUser) {
       const card = document.getElementById('requestCard');
       card.appendChild(pushButton);
@@ -959,6 +962,7 @@
       testButton.addEventListener('click', async function () {
         testButton.disabled = true;
         try {
+          if (!await enableLedgerPush()) return;
           const result = await cloud.functions.invoke('send-push', {body:{action:'test-self'}});
           if (result.error) throw new Error('테스트 발송 오류');
           const sent = Number(result.data?.sent || 0);
