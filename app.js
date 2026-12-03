@@ -170,35 +170,40 @@
   }
 
   /* ---------- 클라우드 동기화 ---------- */
+  let ledgerPushMessage = '알림 등록 도우미 v29';
+  let ledgerPushBusy = false;
+  function ledgerPushStatus(message) { ledgerPushMessage = message; const status = document.getElementById('ledgerPushStatus'); if (status) status.textContent = message; }
+  function pushTimeout(promise, ms = 15000) { let timer; return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('응답 시간 초과')),ms);})]).finally(()=>clearTimeout(timer)); }
   async function enableLedgerPush() {
     let step = '알림 권한';
+    ledgerPushStatus(step + ' 확인 중…');
     try {
       if (!cloudUser || !cloudReady) throw new Error('로그인이 필요합니다');
       if (!('serviceWorker' in navigator) || !('Notification' in window)) throw new Error('이 브라우저는 웹 알림을 지원하지 않습니다');
-      const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      const permission = Notification.permission === 'granted' ? 'granted' : await pushTimeout(Notification.requestPermission(),30000);
       if (permission !== 'granted') throw new Error('웹사이트 알림 권한: ' + permission);
-      step = '알림 앱 연결';
+      step = '알림 앱 연결'; ledgerPushStatus(step + ' 중…');
       const registration = await Promise.race([navigator.serviceWorker.ready, new Promise((_,reject)=>setTimeout(()=>reject(new Error('서비스 워커 연결 시간 초과')),12000))]);
       if (!registration.pushManager) throw new Error('이 브라우저에서 푸시 구독을 지원하지 않습니다');
-      step = '서버 키 조회';
-      const keyResult = await cloud.functions.invoke('send-push', {body:{action:'public-key'}});
+      step = '서버 키 조회'; ledgerPushStatus(step + ' 중…');
+      const keyResult = await pushTimeout(cloud.functions.invoke('send-push', {body:{action:'public-key'}}));
       if (keyResult.error || !keyResult.data?.publicKey) throw new Error('알림 서버 키 조회 실패');
       const key = keyResult.data.publicKey;
       const raw = atob(key.replace(/-/g,'+').replace(/_/g,'/') + '='.repeat((4-key.length%4)%4));
-      step = '브라우저 푸시 등록';
-      let sub = await registration.pushManager.getSubscription();
-      if (!sub) sub = await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw, c=>c.charCodeAt(0))});
-      step = '서버 기기 등록';
-      const result = await cloud.from('push_subscriptions').upsert({user_id:cloudUser.id,endpoint:sub.endpoint,subscription:sub.toJSON()},{onConflict:'endpoint'});
+      step = '브라우저 푸시 등록'; ledgerPushStatus(step + ' 중…');
+      let sub = await pushTimeout(registration.pushManager.getSubscription());
+      if (!sub) sub = await pushTimeout(registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw, c=>c.charCodeAt(0))}));
+      step = '서버 기기 등록'; ledgerPushStatus(step + ' 중…');
+      const result = await pushTimeout(cloud.from('push_subscriptions').upsert({user_id:cloudUser.id,endpoint:sub.endpoint,subscription:sub.toJSON()},{onConflict:'endpoint'}));
       if (result.error) throw new Error(result.error.code || '서버 오류');
-      const verified = await cloud.from('push_subscriptions').select('id').eq('user_id',cloudUser.id).eq('endpoint',sub.endpoint).maybeSingle();
+      const verified = await pushTimeout(cloud.from('push_subscriptions').select('id').eq('user_id',cloudUser.id).eq('endpoint',sub.endpoint).maybeSingle());
       if (verified.error || !verified.data) throw new Error('서버 등록 확인 실패');
+      ledgerPushStatus('이 기기의 알림 등록 완료');
       toast('이 기기의 알림 등록 완료');
       return true;
     } catch(e) {
       const message = step + ' 실패: ' + (e.name && e.name !== 'Error' ? e.name + ' ' : '') + (e.message || '알 수 없는 오류');
-      const status = document.getElementById('ledgerPushStatus');
-      if (status) status.textContent = message;
+      ledgerPushStatus(message);
       toast(message);
       return false;
     }
@@ -975,16 +980,17 @@
         testButton.disabled = true;
         try {
           if (!await enableLedgerPush()) return;
-          const result = await cloud.functions.invoke('send-push', {body:{action:'test-self'}});
+          ledgerPushStatus('테스트 알림 발송 중…');
+          const result = await pushTimeout(cloud.functions.invoke('send-push', {body:{action:'test-self'}}),30000);
           if (result.error) throw new Error('테스트 발송 오류');
           const sent = Number(result.data?.sent || 0);
           const failed = Number(result.data?.failed || 0);
-          toast(sent ? '푸시 서버 전송 성공 ' + sent + '건 · 알림 센터를 확인해 주세요' : '전송 실패 또는 등록 기기 없음 (' + failed + '건 실패)');
-        } catch(e) { toast(e.message || '테스트 실패'); }
+          const message = sent ? '푸시 서버 전송 성공 ' + sent + '건 · 알림 센터를 확인해 주세요' : '전송 실패 또는 등록 기기 없음 (' + failed + '건 실패)'; ledgerPushStatus(message); toast(message);
+        } catch(e) { ledgerPushStatus(e.message || '테스트 실패'); toast(e.message || '테스트 실패'); }
         finally { testButton.disabled = false; }
       });
       card.appendChild(testButton);
-      const pushStatus = document.createElement('div'); pushStatus.id = 'ledgerPushStatus'; pushStatus.className = 'muted'; pushStatus.style.cssText = 'font-size:12px;padding:8px;overflow-wrap:anywhere'; pushStatus.textContent = '알림 등록 도우미 v28'; card.appendChild(pushStatus);
+      const pushStatus = document.createElement('div'); pushStatus.id = 'ledgerPushStatus'; pushStatus.className = 'muted'; pushStatus.style.cssText = 'font-size:12px;padding:8px;overflow-wrap:anywhere'; pushStatus.textContent = ledgerPushMessage; card.appendChild(pushStatus);
     }
     updateRequestSubmitState();
   }
