@@ -530,7 +530,7 @@
       visualCard('번 돈은 이렇게 흘렀어요','월결산 기준 · 생활비 입금 전 배분',visualFlow(settle),visualLink('settlement','월결산'))+
       visualCard('이번 달 생활비 지출','생활비 통장 · 아산페이 제외','<div class="visual-big compact">'+won(main.expense)+'</div>'+visualTrend(key,main),visualLink('analysis','분석'))+
       visualCard('어디에 많이 썼을까','생활비 통장 · 지출 비중',visualCategories(main),visualLink('analysis','전체'))+
-      visualCard('최근 내역','생활비 통장 · 최근 5건',visualRows(main.rows.slice(-5).reverse()),visualLink('monthly','전체'))+'</div>';
+      visualCard('최근 내역','생활비 통장 · 최근 5건',visualRows(main.rows.slice(-5).reverse()),visualLink('monthly','전체'))+visualCard('가계부 관리','기존 관리 메뉴','<div class="visual-segments"><button data-goto="fixed">고정지출</button><button data-goto="settlement">월결산</button><button data-goto="monthly">월별 내역</button></div>')+'</div>';
   }
   function renderAnalysis() {
     const key=state.selectedMonth, stats=getMonthStats(key,'main'), settle=settlementFor(Number(key.slice(5))), i=MONTH_KEYS.indexOf(key);
