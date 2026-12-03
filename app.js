@@ -171,25 +171,37 @@
 
   /* ---------- 클라우드 동기화 ---------- */
   async function enableLedgerPush() {
+    let step = '알림 권한';
     try {
       if (!cloudUser || !cloudReady) throw new Error('로그인이 필요합니다');
-      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) throw new Error('아이폰 홈 화면에 추가한 앱에서 실행해 주세요');
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') throw new Error('알림 허용이 필요합니다');
+      if (!('serviceWorker' in navigator) || !('Notification' in window)) throw new Error('이 브라우저는 웹 알림을 지원하지 않습니다');
+      const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      if (permission !== 'granted') throw new Error('웹사이트 알림 권한: ' + permission);
+      step = '알림 앱 연결';
+      const registration = await Promise.race([navigator.serviceWorker.ready, new Promise((_,reject)=>setTimeout(()=>reject(new Error('서비스 워커 연결 시간 초과')),12000))]);
+      if (!registration.pushManager) throw new Error('이 브라우저에서 푸시 구독을 지원하지 않습니다');
+      step = '서버 키 조회';
       const keyResult = await cloud.functions.invoke('send-push', {body:{action:'public-key'}});
-      if (keyResult.error || !keyResult.data?.publicKey) throw new Error('알림 서버 키가 아직 설정되지 않았습니다');
+      if (keyResult.error || !keyResult.data?.publicKey) throw new Error('알림 서버 키 조회 실패');
       const key = keyResult.data.publicKey;
       const raw = atob(key.replace(/-/g,'+').replace(/_/g,'/') + '='.repeat((4-key.length%4)%4));
-      const registration = await navigator.serviceWorker.ready;
+      step = '브라우저 푸시 등록';
       let sub = await registration.pushManager.getSubscription();
       if (!sub) sub = await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw, c=>c.charCodeAt(0))});
+      step = '서버 기기 등록';
       const result = await cloud.from('push_subscriptions').upsert({user_id:cloudUser.id,endpoint:sub.endpoint,subscription:sub.toJSON()},{onConflict:'endpoint'});
-      if (result.error) throw new Error('기기 등록 실패 (' + (result.error.code || '서버 오류') + ')');
+      if (result.error) throw new Error(result.error.code || '서버 오류');
       const verified = await cloud.from('push_subscriptions').select('id').eq('user_id',cloudUser.id).eq('endpoint',sub.endpoint).maybeSingle();
-      if (verified.error || !verified.data) throw new Error('서버에서 등록을 확인하지 못했습니다');
+      if (verified.error || !verified.data) throw new Error('서버 등록 확인 실패');
       toast('이 기기의 알림 등록 완료');
       return true;
-    } catch(e) { toast(e.message || '알림 등록 실패'); return false; }
+    } catch(e) {
+      const message = step + ' 실패: ' + (e.name && e.name !== 'Error' ? e.name + ' ' : '') + (e.message || '알 수 없는 오류');
+      const status = document.getElementById('ledgerPushStatus');
+      if (status) status.textContent = message;
+      toast(message);
+      return false;
+    }
   }
   async function notifyLedgerPartner(kind, requestId) {
     if (!cloud || !cloudReady) return;
@@ -972,6 +984,7 @@
         finally { testButton.disabled = false; }
       });
       card.appendChild(testButton);
+      const pushStatus = document.createElement('div'); pushStatus.id = 'ledgerPushStatus'; pushStatus.className = 'muted'; pushStatus.style.cssText = 'font-size:12px;padding:8px;overflow-wrap:anywhere'; pushStatus.textContent = '알림 등록 도우미 v28'; card.appendChild(pushStatus);
     }
     updateRequestSubmitState();
   }
