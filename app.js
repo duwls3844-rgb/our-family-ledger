@@ -170,6 +170,34 @@
   }
 
   /* ---------- 클라우드 동기화 ---------- */
+  async function enableLedgerPush() {
+    try {
+      if (!cloudUser || !cloudReady) throw new Error('로그인이 필요합니다');
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) throw new Error('아이폰 홈 화면에 추가한 앱에서 실행해 주세요');
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') throw new Error('알림 허용이 필요합니다');
+      const keyResult = await cloud.functions.invoke('send-push', {body:{action:'public-key'}});
+      if (keyResult.error || !keyResult.data?.publicKey) throw new Error('알림 서버 키가 아직 설정되지 않았습니다');
+      const key = keyResult.data.publicKey;
+      const raw = atob(key.replace(/-/g,'+').replace(/_/g,'/') + '='.repeat((4-key.length%4)%4));
+      const registration = await navigator.serviceWorker.ready;
+      let sub = await registration.pushManager.getSubscription();
+      if (!sub) sub = await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw, c=>c.charCodeAt(0))});
+      const result = await cloud.from('push_subscriptions').upsert({user_id:cloudUser.id,endpoint:sub.endpoint,subscription:sub.toJSON()},{onConflict:'endpoint'});
+      if (result.error) throw new Error('기기 등록 실패');
+      toast('이 기기의 알림을 등록했습니다');
+    } catch(e) { toast(e.message || '알림 등록 실패'); }
+  }
+  async function notifyLedgerPartner() {
+    if (!cloud || !cloudReady) return;
+    try {
+      clearTimeout(cloudTimer);
+      cloudTimer = null;
+      if (!await pushCloudState()) return;
+      const result = await cloud.functions.invoke('send-push', {body:{action:'send'}});
+      if (result.error) console.warn('알림 발송 실패');
+    } catch(e) { console.warn('알림 발송 실패'); }
+  }
   function cloudConfigured() {
     return !!(REMOTE.supabaseUrl && REMOTE.supabaseAnonKey);
   }
@@ -920,6 +948,10 @@
           '3. 돈을 받거나 상대에게 준 뒤 <code>완료 처리</code>를 누르면, 그 날짜의 달에 생활비 통장 지출로 자동으로 들어갑니다.<br>' +
           '4. 완료된 내역은 <code>내역 보기</code>로 바로 확인할 수 있습니다.</div></div>' +
       '</div>';
+    const pushButton = document.createElement('button');
+    pushButton.type = 'button'; pushButton.className = 'btn btn-sm'; pushButton.textContent = '이 기기 알림 켜기';
+    pushButton.addEventListener('click', enableLedgerPush);
+    if (cloudUser) document.getElementById('requestCard').appendChild(pushButton);
     updateRequestSubmitState();
   }
   function updateRequestSubmitState() {
@@ -953,6 +985,7 @@
     saveState();
     render();
     toast('완료 목록으로 이동했습니다 · ' + monthLabel(monthKey) + ' 생활비 내역에 지출 등록 완료');
+    void notifyLedgerPartner();
   }
   function deleteRequest(id) {
     const request = state.requests.filter(function (item) { return item.id === id; })[0];
@@ -1219,6 +1252,7 @@
       const pendingCard = document.querySelector('#view-requests .request-list-card');
       if (pendingCard) pendingCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
       toast('요청 대기에 등록했습니다. 받은 뒤 «완료 처리»를 눌러 주세요.');
+      void notifyLedgerPartner();
       return;
     }
     if (event.target.id !== 'entryForm') return;
