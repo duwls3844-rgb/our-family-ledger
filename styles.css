@@ -619,3 +619,18 @@ body,.auth-gate{background:var(--bg)}.sidebar{background:#fff;color:var(--ink);b
   .app-shell{padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}
   .toast{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
 }
+
+/* v32: iOS dock-inspired concentric rounded navigation */
+@media(max-width:560px){
+  .sidebar .nav{
+    --dock-bottom:max(8px,calc(env(safe-area-inset-bottom,0px) - 18px));
+    inset:auto max(9px,env(safe-area-inset-right,0px)) var(--dock-bottom) max(9px,env(safe-area-inset-left,0px));
+    padding:4px 10px 5px;
+    border-radius:34px;
+    background:rgba(255,255,255,.97);
+    box-shadow:0 3px 14px #191f2810;
+  }
+  .sidebar .nav .nav-item{min-height:49px;border-radius:26px}
+  .app-shell{padding-bottom:calc(64px + max(8px,calc(env(safe-area-inset-bottom,0px) - 18px)))}
+  .toast{bottom:calc(74px + max(8px,calc(env(safe-area-inset-bottom,0px) - 18px)))}
+}
