@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="서강현·송여진 부부의 공용 가계부 - 고정지출, 월결산, 월별 생활비 내역을 한 곳에서 관리">
-  <meta name="theme-color" content="#1b604e">
+  <meta name="theme-color" content="#3182f6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="이안이네 가계부">
@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon-192.png">
   <title>이안이네 가계부</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=30">
 </head>
 <body>
   <div class="auth-gate hidden" id="authGate">
@@ -47,6 +47,8 @@
         <button class="nav-item active" data-view="dashboard">
           <span class="nav-icon">⌂</span><span>대시보드</span>
         </button>
+        <button class="nav-item" data-view="calendar"><span class="nav-icon">▦</span><span>달력</span></button>
+        <button class="nav-item" data-view="analysis"><span class="nav-icon">▥</span><span>통계</span></button>
         <button class="nav-item" data-view="fixed">
           <span class="nav-icon">▤</span><span>고정지출</span>
         </button>
@@ -91,6 +93,8 @@
 
       <div class="content">
         <section class="view" id="view-dashboard"></section>
+        <section class="view hidden" id="view-calendar"></section>
+        <section class="view hidden" id="view-analysis"></section>
         <section class="view hidden" id="view-fixed"></section>
         <section class="view hidden" id="view-settlement"></section>
         <section class="view hidden" id="view-monthly"></section>
@@ -105,7 +109,7 @@
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="seed-data.js"></script>
-  <script src="app.js?v=29"></script>
+  <script src="app.js?v=30"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       window.addEventListener('load', function () {
