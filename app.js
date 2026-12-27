@@ -1032,10 +1032,57 @@
   }
 
   /* ---------- 데이터 관리 ---------- */
+  // Read-only overview: include every stored month and both ledgers.
+  let dataDetailOpen = false;
+  let dataMonth = 'all';
+  let dataBook = 'all';
+  let dataQuery = '';
+  function allStoredTransactions() {
+    return Object.keys(state.transactions || {}).flatMap(function (key) {
+      return Array.isArray(state.transactions[key])
+        ? state.transactions[key].map(function (row) { return { month: key, row: row }; }) : [];
+    }).sort(function (a, b) {
+      return String(b.month).localeCompare(String(a.month)) ||
+        String(b.row.date || '').localeCompare(String(a.row.date || ''));
+    });
+  }
+  function dataBookLabel(row) {
+    return row.ledger === 'asanpay' ? '아산페이' : row.ledger === 'main' || !row.ledger ? '생활비 통장' : String(row.ledger);
+  }
+  function dataAmount(value) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && /^-?\d+(?:\.\d+)?$/.test(value.replace(/,/g, '').trim())) return Number(value.replace(/,/g, ''));
+    return null;
+  }
+  function dataDetailsHtml() {
+    const all = allStoredTransactions();
+    const query = dataQuery.trim().toLowerCase();
+    const found = all.filter(function (item) {
+      const r = item.row;
+      return (dataMonth === 'all' || item.month === dataMonth) &&
+        (dataBook === 'all' || (r.ledger || 'main') === dataBook) &&
+        (!query || [item.month, r.date, r.note, r.category, dataBookLabel(r), r.income, r.expense].join(' ').toLowerCase().includes(query));
+    });
+    const income = found.reduce((sum, x) => sum + (dataAmount(x.row.income) || 0), 0);
+    const expense = found.reduce((sum, x) => sum + (dataAmount(x.row.expense) || 0), 0);
+    let lastMonth = '';
+    const html = found.map(function (item) {
+      const r = item.row;
+      const heading = lastMonth !== item.month ? '<h4 class="data-month-heading">'+esc(item.month)+'</h4>' : '';
+      lastMonth = item.month;
+      const inc = dataAmount(r.income), exp = dataAmount(r.expense);
+      const amounts = (inc ? '<span class="positive">수입 '+won(inc)+'</span>' : '') +
+        (exp ? '<span class="negative">지출 '+won(exp)+'</span>' : '') ||
+        '<span>'+((inc === 0 || exp === 0) ? '0원' : '금액 미입력')+'</span>';
+      return heading+'<div class="visual-row data-transaction"><div><strong>'+esc(r.note || '내용 없음')+'</strong><small>'+esc(r.date || '날짜 미입력')+' · '+esc(dataBookLabel(r))+' · '+esc(r.category || '기타')+'</small></div><div class="visual-amount">'+amounts+'</div></div>';
+    }).join('');
+    return '<div class="data-result-count" role="status">'+found.length+' / '+all.length+'건 · 수입 '+won(income)+' · 지출 '+won(expense)+'</div>'+
+      (html || '<div class="visual-empty">조건에 맞는 내역이 없어요</div>');
+  }
   function renderData() {
     const saved = localStorage.getItem(STORE_KEY);
     const size = saved ? (new Blob([saved]).size / 1024).toFixed(1) + ' KB' : '0 KB';
-    const count = MONTH_KEYS.reduce(function (sum, key) { return sum + (state.transactions[key] || []).length; }, 0);
+    const count = allStoredTransactions().length;
     document.getElementById('view-data').innerHTML =
       '<div class="stack">' +
         '<div class="card"><div class="card-head"><div><h3 class="card-title">저장 상태</h3>' +
@@ -1051,17 +1098,37 @@
             ? 'PC·폰에서 입력한 내용이 클라우드에 저장되어 서로 자동으로 반영됩니다. 그래도 중요한 시기에는 JSON 백업을 받아 두세요.'
             : '다른 브라우저나 PC에서는 볼 수 없습니다. 정기적으로 JSON 백업을 받아 두세요.') +
           ' 백업 파일은 아래 «JSON 복원»으로 다시 불러올 수 있습니다.</div></div>' +
+        '<div class="card data-all-card"><div class="card-head"><div><h3 class="card-title">전체 거래 내역 · '+count+'건</h3><div class="card-sub">기간과 장부 전체 · 기준 월과 무관</div></div></div>' +
+          '<div class="data-overview-actions"><button type="button" class="btn btn-primary" id="dataDetailToggle" aria-expanded="'+dataDetailOpen+'">'+(dataDetailOpen?'내역 접기':'전체 내역 보기')+'</button><button type="button" class="btn" data-data-action="transactions-csv">CSV 다운로드</button></div>' +
+          '<div id="dataDetailPanel"'+(dataDetailOpen?'':' hidden')+'><div class="data-filter-grid">' +
+          '<label class="field"><span>기간</span><select id="dataAllMonth"><option value="all">전체 기간</option>'+[...new Set(allStoredTransactions().map(x=>x.month))].map(key=>'<option value="'+esc(key)+'"'+(key===dataMonth?' selected':'')+'>'+esc(key)+'</option>').join('')+'</select></label>' +
+          '<label class="field"><span>장부</span><select id="dataAllBook"><option value="all">전체 장부</option><option value="main"'+(dataBook==='main'?' selected':'')+'>생활비 통장</option><option value="asanpay"'+(dataBook==='asanpay'?' selected':'')+'>아산페이</option></select></label>' +
+          '<label class="field"><span>검색</span><input type="search" id="dataAllQuery" placeholder="내용, 카테고리, 날짜, 금액" value="'+esc(dataQuery)+'"></label></div><div id="dataDetailRows"></div></div></div>' +
         '<div class="data-actions">' +
           dataAction('install', '▣', '앱으로 설치', '홈화면에 아이콘으로 설치해 앱처럼 엽니다. (주소를 https로 열었을 때 표시)') +
           (cloudUser ? dataAction('logout', '⎋', '로그아웃', '이 기기에서 로그아웃합니다. 데이터는 클라우드에 그대로 남습니다.') : '') +
           dataAction('backup', '↓', 'JSON 백업 받기', '지금까지 입력한 전체 데이터를 파일로 저장합니다.') +
           dataAction('restore', '↑', 'JSON 복원', '백업 파일을 선택해 이전 데이터로 되돌립니다.') +
-          dataAction('csv', '▤', 'CSV 내보내기', '엑셀에서 열 수 있는 전체 내역 파일을 만듭니다.') +
+          dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v33</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v34</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
+
+    const panel = document.getElementById('dataDetailPanel');
+    const toggle = document.getElementById('dataDetailToggle');
+    const detailRows = document.getElementById('dataDetailRows');
+    const updateDetails = function () { if (dataDetailOpen) detailRows.innerHTML = dataDetailsHtml(); };
+    toggle.addEventListener('click', function () {
+      dataDetailOpen = !dataDetailOpen; panel.hidden = !dataDetailOpen;
+      toggle.textContent = dataDetailOpen ? '내역 접기' : '전체 내역 보기';
+      toggle.setAttribute('aria-expanded', String(dataDetailOpen)); updateDetails();
+    });
+    document.getElementById('dataAllMonth').addEventListener('change', function (event) { dataMonth = event.target.value; updateDetails(); });
+    document.getElementById('dataAllBook').addEventListener('change', function (event) { dataBook = event.target.value; updateDetails(); });
+    document.getElementById('dataAllQuery').addEventListener('input', function (event) { dataQuery = event.target.value; updateDetails(); });
+    updateDetails();
 
     const pushButton = document.createElement('button');
     pushButton.type = 'button'; pushButton.className = 'btn btn-sm'; pushButton.textContent = '이 기기 알림 켜기';
@@ -1188,6 +1255,7 @@
       }
       if (action === 'restore') document.getElementById('restoreFile').click();
       if (action === 'csv') { exportCsv(); toast('CSV 파일을 받았습니다.'); }
+      if (action === 'transactions-csv') { exportTransactionsCsv(); toast('전체 거래 내역 CSV 파일을 받았습니다.'); }
       if (action === 'reset') {
         if (window.confirm('엑셀에서 가져온 원래 데이터로 되돌릴까요? 지금 입력한 내용은 사라집니다.')) {
           state = seedState(); saveState(); render(); toast('초기 데이터로 되돌렸습니다.');
@@ -1339,6 +1407,21 @@
     document.body.removeChild(anchor);
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
+  function csvText(value) {
+    // Protect spreadsheet users from formula injection in imported text.
+    const text = String(value == null ? '' : value);
+    return '"' + (/^[\s]*[=+@-]/.test(text) ? "'" + text : text).replace(/"/g, '""') + '"';
+  }
+  function exportTransactionsCsv() {
+    const lines = ['기준월,장부,날짜,수입,지출,카테고리,내용'];
+    allStoredTransactions().forEach(function (item) {
+      const r = item.row;
+      const row = [csvText(item.month), csvText(dataBookLabel(r)), csvText(r.date),
+        dataAmount(r.income) ?? '', dataAmount(r.expense) ?? '', csvText(r.category || '기타'), csvText(r.note)];
+      lines.push(row.join(','));
+    });
+    download('이안이네 가계부_전체거래내역.csv', lines.join('\r\n'), 'text/csv', true);
+  }
   function exportCsv() {
     const lines = ['월,장부,날짜,구분,금액,카테고리,내용'];
     MONTH_KEYS.forEach(function (key) {
@@ -1439,3 +1522,4 @@
 
   boot();
 })();
+
