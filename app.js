@@ -842,9 +842,6 @@
         return calcCell(byMonth[m].fixed[person], null, key, m);
       }));
     });
-    body += row('고정지출 합계', visibleMonths.map(function (m) {
-      return calcCell(byMonth[m].fixedTotal, null, 'fixedTotal', m);
-    }), 'total-row');
     body += row('고정지출 차감 후 잔액', visibleMonths.map(function (m) {
       return calcCell(byMonth[m].afterFixed, null, 'after', m);
     }), 'total-row');
@@ -1323,7 +1320,7 @@
           dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v42</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v43</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 

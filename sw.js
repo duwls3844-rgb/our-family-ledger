@@ -1,12 +1,12 @@
-const CACHE = 'our-family-ledger-v42';
+const CACHE = 'our-family-ledger-v43';
 
 const CORE = [
   './',
   './index.html',
   './styles.css',
-  './styles.css?v=42',
+  './styles.css?v=43',
   './app.js',
-  './app.js?v=42',
+  './app.js?v=43',
   './excel-import.js?v=40',
   './config.js',
   './seed-data.js',
