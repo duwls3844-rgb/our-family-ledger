@@ -546,9 +546,9 @@
     const line=points.map(p=>p.join(',')).join(' ');
     return '<svg class="visual-trend" viewBox="0 0 300 110" role="img" aria-label="일별 누적 지출"><polygon points="5,100 '+line+' 295,100" fill="#e8f1fe"/><polyline points="'+line+'" fill="none" stroke="#3182f6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg><div class="visual-axis"><span>'+monthLabel(key)+' 1일</span><span>'+monthLabel(key)+' '+days+'일</span></div>';
   }
-  function visualBudget(settle,stats) {
+  function visualBudget(settle,stats,compact=false) {
     const budget=settle.budget, used=Math.max(0,stats.expense-stats.income), percent=budget>0?Math.round(used/budget*100):0;
-    return '<div class="visual-budget"><div class="rank-line"><span>시작 예산 '+won(budget)+'</span><strong>잔액 '+won(stats.balance)+'</strong></div>'+(budget>0?'<div class="visual-track"><span style="width:'+Math.min(100,percent)+'%;background:'+(percent>100?'#f04452':'#3182f6')+'"></span></div><small>순지출 기준 '+percent+'% 사용</small>':'<small>월결산에서 생활비 예산을 설정해 주세요</small>')+'</div>';
+    return '<div class="visual-budget"><div class="rank-line"><span>시작 예산 '+won(budget)+'</span><strong>잔액 '+won(stats.balance)+'</strong></div>'+(budget>0?'<div class="visual-track"><span style="width:'+Math.min(100,percent)+'%;background:'+(percent>100?'#f04452':'#3182f6')+'"></span></div><small>'+(compact?'':'순지출 기준 ')+percent+'% 사용</small>':'<small>월결산에서 생활비 예산을 설정해 주세요</small>')+'</div>';
   }
   function renderDashboard() {
     const key=state.selectedMonth, main=getMonthStats(key,'main'), settle=settlementFor(Number(key.slice(5))), pending=state.requests.filter(r=>r.status==='요청'), total=pending.reduce((s,r)=>s+num(r.amount),0);
@@ -564,7 +564,7 @@
   function renderAnalysis() {
     const key=state.selectedMonth, stats=getMonthStats(key,'main'), settle=settlementFor(Number(key.slice(5))), i=MONTH_KEYS.indexOf(key);
     const prev=i>0?getMonthStats(MONTH_KEYS[i-1],'main').expense:null, diff=prev===null?'전월 비교 데이터 없음':(stats.expense>=prev?'지난달보다 '+won(stats.expense-prev)+' 더 썼어요':'지난달보다 '+won(prev-stats.expense)+' 덜 썼어요');
-    document.getElementById('view-analysis').innerHTML='<div class="stack visual-stack">'+visualMonth()+visualCard('이번 달 쓴 돈','생활비 통장 · 아산페이 제외','<div class="visual-big">'+won(stats.expense)+'</div><div class="visual-sub">'+diff+'</div>'+visualTrend(key,stats))+visualCard('예산','생활비 통장',visualBudget(settle,stats),visualLink('settlement','설정'))+visualCard('어디에 썼을까','지출 순위',visualCategories(stats))+visualCard('돈의 흐름','월결산 기준',visualFlow(settle),visualLink('settlement','월결산'))+'</div>';
+    document.getElementById('view-analysis').innerHTML='<div class="stack visual-stack">'+visualMonth()+visualCard('이번 달 쓴 돈','생활비 통장 · 아산페이 제외','<div class="visual-big">'+won(stats.expense)+'</div><div class="visual-sub">'+diff+'</div>'+visualTrend(key,stats))+visualCard('예산','생활비 통장',visualBudget(settle,stats,true),visualLink('settlement','설정'))+visualCard('어디에 썼을까','지출 순위',visualCategories(stats))+visualCard('돈의 흐름','월결산 기준',visualFlow(settle),visualLink('settlement','월결산'))+'</div>';
   }
   function renderCalendar() {
     const key=state.selectedMonth, year=Number(key.slice(0,4)), month=Number(key.slice(5)), days=new Date(year,month,0).getDate(), offset=new Date(year,month-1,1).getDay(), stats=getMonthStats(key,calendarBook);
@@ -1213,7 +1213,7 @@
           dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v38</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v39</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 
