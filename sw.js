@@ -1,4 +1,4 @@
-const CACHE = 'our-family-ledger-v35';
+const CACHE = 'our-family-ledger-v36';
 
 const CORE = [
   './',
@@ -66,5 +66,6 @@ self.addEventListener('notificationclick', function(event) {
     return existing ? existing.focus() : self.clients.openWindow(home);
   }));
 });
+
 
 
