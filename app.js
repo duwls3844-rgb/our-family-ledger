@@ -315,10 +315,37 @@
     const shell = document.querySelector('.app-shell');
     if (shell) shell.style.display = '';
   }
+  const AUTH_EMAIL_KEY = 'our-family-ledger-remembered-email';
+  const AUTH_EMAIL_PREF = 'our-family-ledger-remember-email';
+  function setupRememberEmail(emailInput, checkbox) {
+    if (!emailInput || !checkbox) return function () {};
+    try {
+      checkbox.checked = localStorage.getItem(AUTH_EMAIL_PREF) !== 'off';
+      if (checkbox.checked && !emailInput.value) emailInput.value = localStorage.getItem(AUTH_EMAIL_KEY) || '';
+    } catch (_) { /* Login must work even if device storage is unavailable. */ }
+    checkbox.addEventListener('change', function () {
+      try {
+        localStorage.setItem(AUTH_EMAIL_PREF, checkbox.checked ? 'on' : 'off');
+        if (!checkbox.checked) localStorage.removeItem(AUTH_EMAIL_KEY);
+      } catch (_) {}
+    });
+    return function (email) {
+      try {
+        if (checkbox.checked) {
+          localStorage.setItem(AUTH_EMAIL_PREF, 'on');
+          localStorage.setItem(AUTH_EMAIL_KEY, email);
+        } else {
+          localStorage.setItem(AUTH_EMAIL_PREF, 'off');
+          localStorage.removeItem(AUTH_EMAIL_KEY);
+        }
+      } catch (_) {}
+    };
+  }
   function bindAuthEvents() {
     const form = document.getElementById('authForm');
     if (!form || form.dataset.bound === '1') return;
     form.dataset.bound = '1';
+    const rememberEmail = setupRememberEmail(document.getElementById('authEmail'), document.getElementById('authRememberEmail'));
 
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
@@ -341,6 +368,8 @@
           return;
         }
         cloudUser = result.data.user;
+        rememberEmail(email);
+        passwordInput.value = '';
         setSyncLabel('클라우드 불러오는 중...');
         const loaded = await loadCloudState();
         if (!loaded) return;
@@ -1192,7 +1221,7 @@
           dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v36</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v37</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 
@@ -1664,6 +1693,7 @@
 
   boot();
 })();
+
 
 
 
