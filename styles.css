@@ -699,3 +699,8 @@ body,.auth-gate{background:var(--bg)}.sidebar{background:#fff;color:var(--ink);b
   .settlement-fixed-card>.card-head>strong{font-size:14px}
   .settlement-fixed-row .btn-ghost{min-height:40px}
 }
+
+
+/* v37: remember the email on this device, never the password. */
+.auth-remember{display:flex;align-items:center;gap:8px;min-height:36px;font-size:13px;font-weight:600;color:var(--ink-soft);cursor:pointer;text-align:left}
+.auth-remember input[type="checkbox"]{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary);cursor:pointer}
