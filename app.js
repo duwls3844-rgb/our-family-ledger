@@ -803,9 +803,7 @@
     const byMonth = {};
     tableData.forEach(function (row) { byMonth[row.month] = row; });
     const visibleMonths = [state.selectedMonth];
-    const header = '<thead><tr><th>구분</th>' + visibleMonths.map(function (m) {
-      return '<th class="num"' + (m === state.selectedMonth ? ' style="color:var(--primary);background:var(--primary-soft)"' : '') + '>' + monthLabel(m) + '</th>';
-    }).join('') + '</tr></thead>';
+    const header = '<colgroup><col class="settlement-label-col"><col class="settlement-value-col"></colgroup><thead><tr><th scope="col">항목</th><th scope="col" class="num">금액 (원)</th></tr></thead>';
 
     const selectedMonth = state.selectedMonth;
     function inputCell(field, month, person, value) {
@@ -813,7 +811,7 @@
       const highlight = month === selectedMonth ? ' highlight-cell' : '';
       return '<td class="' + highlight.trim() + '"><input class="cell-input" type="text" inputmode="numeric" placeholder="" ' +
         'data-field="' + field + '" data-month="' + month + '"' + (person ? ' data-person="' + person + '"' : '') +
-        ' value="' + display + '" aria-label="' + field + '"></td>';
+        ' value="' + display + '" aria-label="' + esc((person ? person+' ' : '')+({income:'수입',allowance:'1인 용돈',budget:'예산',actual:'실제 사용',balanceOverride:'생활비 통장 잔액'}[field]||field)) + '"></td>';
     }
     function calcCell(value, options, key, month) {
       const dash = options && options.dash;
@@ -829,7 +827,7 @@
     }
 
     let body = '';
-    body += section('💵 수입');
+    body += section('수입');
     PEOPLE.forEach(function (person) {
       body += row(person, visibleMonths.map(function (m) {
         return inputCell('income', m, person, byMonth[m].saved.income[person]);
@@ -837,7 +835,7 @@
     });
     body += row('합계', visibleMonths.map(function (m) { return calcCell(byMonth[m].incomeTotal, null, 'incomeTotal', m); }), 'total-row');
 
-    body += section('고정지출 차감');
+    body += section('<div class="settlement-section-head"><span>고정지출 차감</span><button type="button" class="settlement-edit-link" data-settle-fixed>입력·수정 ›</button></div>');
     PEOPLE.forEach(function (person) {
       const key = person === PEOPLE[0] ? 'fixedA' : 'fixedB';
       body += row(esc(person) + ' 고정지출', visibleMonths.map(function (m) {
@@ -851,7 +849,7 @@
       return calcCell(byMonth[m].afterFixed, null, 'after', m);
     }), 'total-row');
 
-    body += section('💰 월별 배분');
+    body += section('월별 배분');
     body += row('용돈 (각자)', visibleMonths.map(function (m) {
       return inputCell('allowance', m, '', byMonth[m].saved.allowance);
     }));
@@ -865,7 +863,7 @@
       }));
     });
 
-    body += section('🏠 생활비 관리');
+    body += section('생활비 관리');
     body += row('예산', visibleMonths.map(function (m) { return inputCell('budget', m, '', byMonth[m].saved.budget); }));
     body += row('실제 사용', visibleMonths.map(function (m) {
       return inputCell('actual', m, '', byMonth[m].saved.actual);
@@ -878,14 +876,14 @@
     }), 'total-row');
 
     const focus = byMonth[selectedMonth];
-    const budgetRatio = focus.budget > 0 ? Math.min(100, Math.round(focus.actual / focus.budget * 100)) : 0;
+    const budgetRatio = focus.budget > 0 ? Math.max(0, Math.round(focus.actual / focus.budget * 100)) : 0;
 
     document.getElementById('view-settlement').innerHTML =
-      '<div class="stack">' +
-        '<div class="insight-strip">' +
-          '<div class="insight-head"><div><span class="insight-month">' + selectedMonth.slice(0,4) + '년 ' + monthLabel(selectedMonth) + ' 결산</span>' +
-            '<span class="insight-hint">'+periodLabel(selectedMonth)+'</span></div>' +
-            '<button class="btn btn-sm btn-soft" id="fillActual">이 달 실제 사용액 채우기</button></div>' +
+      '<div class="stack settlement-stack">' +
+        '<div class="card settlement-main-card">' +
+          '<div class="settlement-title-row"><div class="settlement-title"><h2>' + selectedMonth.slice(0,4) + '년 ' + monthLabel(selectedMonth) + ' 결산</h2>' +
+            '<span>'+periodLabel(selectedMonth)+'</span></div>' +
+            '<button type="button" class="btn btn-sm btn-soft settlement-fill" id="fillActual">사용액 불러오기</button></div>' +
           '<div class="insight-grid">' +
             insight('수입 합계', focus.incomeTotal, 'incomeTotal') +
             insight('고정지출', focus.fixedTotal, 'fixedTotal') +
@@ -894,14 +892,10 @@
           '</div>' +
           '<div class="insight-budget"><div><span>생활비 예산 사용률</span>' +
             '<strong data-insight="budgetText">' + (focus.budget > 0 ? fmt(focus.actual) + ' / ' + fmt(focus.budget) + '원' : '예산 미입력') + '</strong></div>' +
-            '<div class="bar-track"><div class="bar-fill" data-insight="budgetBar" style="width:' + budgetRatio + '%;background:' +
+            '<div class="bar-track"><div class="bar-fill" data-insight="budgetBar" style="width:' + Math.min(100,budgetRatio) + '%;background:' +
             (budgetRatio > 100 ? 'var(--expense)' : 'var(--primary)') + '"></div></div></div>' +
-        '</div>' +
+          '<div class="table-wrap settlement-table-wrap"><table class="settle-table" aria-label="'+esc(monthLabel(selectedMonth)+' 결산표')+'">' + header + '<tbody>' + body + '</tbody></table></div></div>' +
         settlementFixedEditor() +
-        '<div class="card"><div class="card-head"><div><h3 class="card-title">' + selectedMonth.slice(0,4) + '년 ' + monthLabel(selectedMonth) + ' 결산표</h3>' +
-          '<div class="card-sub">사용 기간 '+periodLabel(selectedMonth)+'</div></div>' +
-          '</div>' +
-          '<div class="table-wrap"><table class="settle-table">' + header + '<tbody>' + body + '</tbody></table></div></div>' +
       '</div>';
   }
 
@@ -946,8 +940,8 @@
     set('budgetText', focus.budget > 0 ? fmt(focus.actual) + ' / ' + fmt(focus.budget) + '원' : '예산 미입력');
     const bar = document.querySelector('#view-settlement [data-insight="budgetBar"]');
     if (bar) {
-      const ratio = focus.budget > 0 ? Math.min(100, Math.round(focus.actual / focus.budget * 100)) : 0;
-      bar.style.width = ratio + '%';
+      const ratio = focus.budget > 0 ? Math.max(0, Math.round(focus.actual / focus.budget * 100)) : 0;
+      bar.style.width = Math.min(100,ratio) + '%';
       bar.style.background = ratio > 100 ? 'var(--expense)' : 'var(--primary)';
     }
   }
@@ -1336,7 +1330,7 @@
           dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v40</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v41</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 
@@ -1421,6 +1415,15 @@
     const viewEntry = event.target.closest('[data-view-entry]');
     if (viewEntry) { viewRequestEntry(viewEntry.getAttribute('data-view-entry')); return; }
 
+    const fixedJump = event.target.closest('[data-settle-fixed]');
+    if (fixedJump) {
+      settlementFixedOpen = true;
+      const panel = document.getElementById('settlementFixedPanel');
+      const toggle = document.getElementById('settlementFixedToggle');
+      if (panel) { panel.hidden = false; panel.scrollIntoView({behavior:'smooth',block:'start'}); }
+      if (toggle) { toggle.setAttribute('aria-expanded','true'); toggle.textContent='고정지출 접기'; }
+      return;
+    }
     const fixedToggle = event.target.closest('#settlementFixedToggle');
     if (fixedToggle) {
       settlementFixedOpen = !settlementFixedOpen;
@@ -1458,8 +1461,14 @@
     if (event.target.closest('#fillActual')) {
       const month = state.selectedMonth;
       const stats = getMonthStats(state.selectedMonth,'main');
-      ensureSettlement(month).actual = stats.expense;
-      saveState(); renderSettlement();
+      const prior = state.settlement[month]?.actual;
+      if (prior != null && prior !== '' && prior !== stats.expense && !window.confirm('실제 사용 금액 '+won(prior)+'을(를) 생활비 통장 지출 합계 '+won(stats.expense)+'으로 바꿀까요?')) return;
+      const saved = ensureSettlement(month);
+      saved.actual = stats.expense;
+      saveState();
+      const actualInput = document.querySelector('#view-settlement [data-field="actual"]');
+      if (actualInput) actualInput.value = fmt(stats.expense);
+      updateSettlementCalc();
       toast(monthLabel(state.selectedMonth) + ' 실제 사용액을 ' + fmt(stats.expense) + '원으로 채웠습니다.');
       return;
     }
