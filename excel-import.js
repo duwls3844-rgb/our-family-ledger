@@ -10,6 +10,7 @@ window.LedgerExcel = (() => {
     if (!Number.isSafeInteger(n)) throw Error('금액이 너무 큽니다.');
     return n;
   }
+  function yearOutOfRange(y) { return y < 1000 || y > 9999; }
   function date(v, date1904, months) {
     let y, m, d;
     if (typeof v === 'number') {
@@ -22,7 +23,7 @@ window.LedgerExcel = (() => {
     const test = new Date(Date.UTC(y, m - 1, d));
     if (test.getUTCFullYear() !== y || test.getUTCMonth() !== m - 1 || test.getUTCDate() !== d) throw Error('날짜를 확인하세요 (예: 2026-11-30).');
     const key = `${y}-${String(m).padStart(2,'0')}`;
-    if (!months.includes(key)) throw Error('가계부에서 지원하지 않는 월입니다.');
+    if (yearOutOfRange(y) || (months && !months.includes(key))) throw Error('가계부에서 지원하지 않는 월입니다.');
     return `${key}-${String(d).padStart(2,'0')}`;
   }
   function read(buffer, months) {
@@ -59,3 +60,4 @@ window.LedgerExcel = (() => {
   }
   return {read,template};
 })();
+
