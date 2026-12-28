@@ -1,10 +1,13 @@
-const CACHE = 'our-family-ledger-v39';
+const CACHE = 'our-family-ledger-v40';
 
 const CORE = [
   './',
   './index.html',
   './styles.css',
+  './styles.css?v=40',
   './app.js',
+  './app.js?v=40',
+  './excel-import.js?v=40',
   './config.js',
   './seed-data.js',
   './manifest.webmanifest',
@@ -66,6 +69,7 @@ self.addEventListener('notificationclick', function(event) {
     return existing ? existing.focus() : self.clients.openWindow(home);
   }));
 });
+
 
 
 
