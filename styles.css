@@ -704,3 +704,65 @@ body,.auth-gate{background:var(--bg)}.sidebar{background:#fff;color:var(--ink);b
 /* v37: remember the email on this device, never the password. */
 .auth-remember{display:flex;align-items:center;gap:8px;min-height:36px;font-size:13px;font-weight:600;color:var(--ink-soft);cursor:pointer;text-align:left}
 .auth-remember input[type="checkbox"]{flex:none;width:18px;height:18px;margin:0;accent-color:var(--primary);cursor:pointer}
+
+
+/* v40: household accounting overview */
+.visual-stack{max-width:780px;margin-inline:auto;width:100%;gap:12px}
+.visual-month{padding:10px 12px;min-height:60px;gap:12px;border-radius:18px}
+.visual-month button{width:42px;height:42px;flex:none;color:#475569}
+.period-center{text-align:center;display:grid;gap:3px;min-width:0}
+.period-center strong{font-size:17px;letter-spacing:-.045em}
+.period-center small{font-size:13px;font-weight:600;color:#687586}
+.dashboard-v40 .card{padding:20px;border-radius:22px}
+.balance-card{background:#2369d6;color:white;padding:22px;border-radius:24px;min-width:0;box-shadow:0 6px 18px #2369d61c}
+.balance-head,.balance-progress{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.balance-head span{font-size:15px;font-weight:650;color:#f1f6ff}
+.balance-head button{font-size:13px;font-weight:650;background:#ffffff20;color:#fff;border:0;border-radius:10px;padding:9px 10px;white-space:nowrap}
+.balance-number{font-size:clamp(29px,8.7vw,43px);letter-spacing:-.055em;font-weight:850;line-height:1.25;margin:9px 0 18px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.balance-progress{font-size:12px;font-weight:650;color:#edf4ff}
+.balance-track{height:7px;background:#ffffff38;border-radius:10px;overflow:hidden;margin:8px 0 16px}
+.balance-track span{height:100%;display:block;border-radius:10px}
+.balance-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid #ffffff44;padding-top:15px;margin-top:14px}
+.dash-metric{display:flex;flex-direction:column;min-width:0;gap:5px}
+.dash-metric span{font-size:12px;font-weight:600;color:#687586;line-height:1.3}
+.dash-metric strong{font-size:clamp(15px,4.4vw,19px);font-weight:780;letter-spacing:-.045em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.balance-metrics .dash-metric span{color:#e3ecff}
+.balance-metrics .dash-metric+div{border-left:1px solid #ffffff44;padding-left:14px}
+.dashboard-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dashboard-actions button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:51px;border-radius:15px;font-weight:750;font-size:15px;border:0}
+.dashboard-actions span{font-size:22px;line-height:1}
+.dash-primary{background:#3182f6;color:#fff}
+.dash-secondary{background:#e4effe;color:#1c60c3}
+.dash-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.dash-grid .dash-metric{padding:12px;border-radius:13px;background:#f4f6f8}
+.pending-count{background:#e9f2ff;color:#1b64da;border-radius:8px;padding:4px 7px;font-size:12px;white-space:nowrap}
+.pending-total{font-size:28px;letter-spacing:-.045em;font-weight:820;margin:0 0 14px;overflow-wrap:anywhere}
+.pending-overview .visual-head{align-items:center;margin-bottom:7px}
+.dashboard-mini-actions{display:flex;gap:12px;margin-top:12px}
+.dashboard-mini-actions button{flex:1;background:transparent;border:none;color:#226bd3;font-size:13px;font-weight:700;padding:10px 0;text-align:left}
+.visual-rows .visual-row:last-child{border-bottom:0;padding-bottom:0}
+.visual-row .visual-amount{max-width:48%;white-space:normal;overflow-wrap:anywhere;flex-shrink:0}
+.analysis-tabs{margin:0}
+.analysis-tabs button{min-height:40px}
+.annual-list{display:grid;gap:3px}
+.annual-row{background:white;border:0;min-height:43px;display:grid;align-items:center;grid-template-columns:36px minmax(25px,1fr) minmax(94px,auto) 12px;gap:9px;text-align:left;font-size:13px;color:#424c5b;border-bottom:1px solid #f0f2f4}
+.annual-row strong{text-align:right;font-size:13px;letter-spacing:-.035em;color:var(--ink)}
+.annual-bar{height:7px;border-radius:8px;background:#edf0f4;overflow:hidden}
+.annual-bar i{display:block;height:100%;background:#3182f6;border-radius:8px}
+.annual-arrow{color:#8b95a1}
+.historic-note{display:block;margin-top:10px}
+.excel-compact{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.excel-compact .card-title{margin-right:auto}
+.topbar-title p:empty{display:none}
+@media(max-width:560px){
+  .content{padding:10px 12px 12px}
+  .topbar{gap:6px}
+  .month-picker>span{display:none}
+  .month-picker select{width:126px;min-width:126px;max-width:126px;padding:7px 5px;font-size:13px}
+  .dashboard-v40 .card{padding:17px 16px}
+  .balance-card{padding:19px 16px}
+  .visual-month{min-height:58px}
+  .dashboard-v40 .visual-head h3{font-size:18px}
+  .dash-grid .dash-metric{padding:10px 9px}
+  .cal-cell>span{width:auto;min-width:25px;padding:0 3px}
+}

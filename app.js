@@ -5,8 +5,46 @@
   const STORE_KEY = 'our-family-ledger-v1';
   const SEED = window.SEED_DATA;
   const PEOPLE = SEED.meta.people;
-  const MONTH_KEYS = SEED.meta.months.slice();
-  const MONTH_NUMS = MONTH_KEYS.map(function (key) { return Number(key.slice(5)); });
+  const LEGACY_YEAR = '2026';
+  function validMonth(key) { return typeof key === 'string' && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(key); }
+  function localDate(d=new Date()) { return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  // Salary received on the 21st funds the period through the following 20th.
+  function periodForDate(date) {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+    const key=date.slice(0,7), day=Number(date.slice(8));
+    if (!validMonth(key) || day<1 || day>new Date(Number(key.slice(0,4)),Number(key.slice(5)),0).getDate()) return '';
+    return day<=20 ? shiftMonth(key,-1) : key;
+  }
+  function todayMonth() { return periodForDate(localDate()); }
+  function periodBounds(key) { return {start:key+'-21',end:shiftMonth(key,1)+'-20'}; }
+  function periodDates(key) {
+    const bounds=periodBounds(key), out=[];
+    const d=new Date(Number(key.slice(0,4)),Number(key.slice(5))-1,21,12);
+    while(localDate(d)<=bounds.end) { out.push(localDate(d)); d.setDate(d.getDate()+1); }
+    return out;
+  }
+  function shortDate(date) { return Number(date.slice(5,7))+'.'+Number(date.slice(8,10)); }
+  function periodLabel(key) { const {start,end}=periodBounds(key); return shortDate(start)+' ~ '+(key.slice(0,4)!==end.slice(0,4)?end.slice(0,4)+'.':'')+shortDate(end); }
+  function periodDefaultDate(key) { const now=localDate(); return periodForDate(now)===key?now:periodBounds(key).start; }
+  function yearMonths(year) { return Array.from({length:12}, (_,i)=>String(year)+'-'+String(i+1).padStart(2,'0')); }
+  function shiftMonth(key,delta) {
+    const d = new Date(Number(key.slice(0,4)),Number(key.slice(5))-1+delta,1);
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  }
+  function availableMonths(data) {
+    const current = Number(todayMonth().slice(0,4));
+    const years = new Set([2026,current,current+1]);
+    const keys = [...Object.keys(data.transactions||{}), ...Object.keys(data.settlement||{}),
+      ...(data.requests||[]).map(r=>r.period || periodForDate(r.date)),data.selectedMonth];
+    keys.filter(validMonth).forEach(k=>years.add(Number(k.slice(0,4))));
+    return [...years].filter(y=>y>=1000&&y<=9999).sort((a,b)=>a-b).flatMap(yearMonths);
+  }
+  function ensureSettlement(key) {
+    return state.settlement[key] || (state.settlement[key]=defaultSettlement());
+  }
+  function ensureTransactions(key) {
+    return state.transactions[key] || (state.transactions[key]=[]);
+  }
   const CATEGORIES = ['아이(이안)', '배달·외식', '장보기', '관리비·공과금', '의료', '반려묘', '수입·정산', '기타'];
   const CATEGORY_COLORS = {
     '아이(이안)': '#e08a70', '배달·외식': '#d8a13c', '장보기': '#5a9d7e',
@@ -15,9 +53,9 @@
   };
 
   const PAGE_INFO = {
-    dashboard: ['대시보드', '우리집 돈의 흐름을 한눈에 확인하세요'],
+    dashboard: ['대시보드', ''],
     calendar: ['달력', '날짜별 수입과 지출'],
-    analysis: ['소비 분석', '생활비 지출 흐름과 예산'],
+    analysis: ['통계', ''],
     fixed: ['고정지출 관리', '매월 빠지는 고정지출을 등록하고 관리하세요'],
     settlement: ['월별 결산', '수입·고정지출·용돈·생활비를 월 단위로 정리하세요'],
     monthly: ['월별 생활비 내역', '날짜·금액·내용을 입력하면 잔액이 자동으로 계산됩니다'],
@@ -32,6 +70,7 @@
   let editingId = null;
   let ledgerFilter = 'main';
   let requestFilter = '전체';
+  let analysisMode = 'month';
   let requestCategoryTouched = false;
   let installPrompt = null;
 
@@ -97,10 +136,7 @@
         return Object.assign({ id: uid(), category: detectCategory(row.note) }, row);
       });
     });
-    MONTH_NUMS.forEach(function (m) {
-      if (!fresh.settlement[String(m)]) fresh.settlement[String(m)] = defaultSettlement();
-    });
-    fresh.selectedMonth = '2026-11';
+    fresh.selectedMonth = todayMonth();
     fresh.requests = [];
     return fresh;
   }
@@ -113,21 +149,25 @@
       if (!Array.isArray(result.fixed[person])) result.fixed[person] = [];
       result.fixed[person].forEach(function (item) { if (!item.id) item.id = uid(); });
     });
-    result.settlement = result.settlement || {};
-    MONTH_NUMS.forEach(function (m) {
-      const saved = result.settlement[String(m)];
-      const base = defaultSettlement();
-      if (saved) {
-        base.income = Object.assign(base.income, saved.income || {});
-        base.allowance = saved.allowance; base.budget = saved.budget; base.actual = saved.actual;
-        base.balanceOverride = saved.balanceOverride ?? null;
-      }
-      result.settlement[String(m)] = base;
+    // Legacy monthly keys 1–12 belong to 2026. Keep full year-month keys independently.
+    const savedSettlement = result.settlement || {};
+    result.settlement = {};
+    Object.entries(savedSettlement).forEach(function ([key,saved]) {
+      const destination = validMonth(key) ? key : /^(?:[1-9]|1[0-2])$/.test(key)
+        ? LEGACY_YEAR + '-' + key.padStart(2,'0') : key;
+      if (!validMonth(destination)) { result.settlement[key]=saved; return; }
+      // An already migrated record takes priority over any duplicate old key.
+      if (destination !== key && Object.prototype.hasOwnProperty.call(savedSettlement,destination)) return;
+      if (!saved || typeof saved !== 'object') { result.settlement[destination]=defaultSettlement(); return; }
+      result.settlement[destination] = Object.assign(defaultSettlement(), saved, {
+        income: Object.assign(defaultSettlement().income, saved.income || {}),
+        balanceOverride: saved.balanceOverride ?? null
+      });
     });
     result.transactions = result.transactions || {};
-    MONTH_KEYS.forEach(function (key) {
-      const rows = Array.isArray(result.transactions[key]) ? result.transactions[key] : [];
-      result.transactions[key] = rows.map(function (row) {
+    Object.keys(result.transactions).forEach(function (key) {
+      if (!Array.isArray(result.transactions[key])) return;
+      result.transactions[key] = result.transactions[key].map(function (row) {
         return Object.assign({ category: detectCategory(row.note), ledger: 'main', flag: '', date: '' }, row, { id: row.id || uid() });
       });
     });
@@ -135,10 +175,20 @@
       return Object.assign({
         status: '요청', payer: PEOPLE[0], target: '서강현', amount: 0,
         category: '기타', note: '', date: '', ledger: 'main'
-      }, request, { id: request.id || uid(), target: '서강현' });
+      }, request, { id: request.id || uid() });
     }) : [];
-    result.selectedMonth = MONTH_KEYS.indexOf(result.selectedMonth) >= 0 ? result.selectedMonth : '2026-11';
+    result.selectedMonth = validMonth(result.selectedMonth) ? result.selectedMonth : todayMonth();
+    result.meta = Object.assign({}, parsed.meta || {}, fresh.meta, {months:availableMonths(result)});
+    result.schemaVersion = 2;
+    result.meta.periodStartDay=21;
     return result;
+  }
+  function encodeState() {
+    const settlement = {};
+    Object.entries(state.settlement).forEach(([key,value])=>{
+      settlement[key.startsWith(LEGACY_YEAR+'-')&&validMonth(key)?String(Number(key.slice(5))):key]=value;
+    });
+    return Object.assign({},state,{settlement});
   }
   function loadState() {
     try {
@@ -147,12 +197,13 @@
     } catch (error) {
       console.warn('저장된 데이터를 읽지 못했습니다.', error);
     }
-    return seedState();
+    return normalizeState(seedState());
   }
   let saveTimer = null;
   function saveState() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      state.meta.months = availableMonths(state);
+      localStorage.setItem(STORE_KEY, JSON.stringify(encodeState()));
       const indicator = document.getElementById('saveState');
       if (indicator) {
         indicator.classList.add('saving');
@@ -241,7 +292,7 @@
     if (!cloud || !cloudReady) return false;
     const stamp = new Date().toISOString();
     const result = await cloud.from('ledger_state')
-      .upsert({ id: 'shared', data: state, updated_at: stamp }, { onConflict: 'id' })
+      .upsert({ id: 'shared', data: encodeState(), updated_at: stamp }, { onConflict: 'id' })
       .select('updated_at')
       .single();
     if (result.error) {
@@ -268,7 +319,7 @@
     if (result.data && result.data.data) {
       state = normalizeState(result.data.data);
       cloudLastUpdated = result.data.updated_at;
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORE_KEY, JSON.stringify(encodeState()));
     } else {
       showAuthError('먼저 기존 PC 가계부에서 로그인하여 데이터를 올려 주세요.'); return false;
     }
@@ -292,9 +343,11 @@
     const remoteTime = new Date(result.data.updated_at).getTime();
     const localTime = cloudLastUpdated ? new Date(cloudLastUpdated).getTime() : 0;
     if (remoteTime <= localTime + 300) return;
+    const selected = state.selectedMonth;
     state = normalizeState(result.data.data);
+    if (validMonth(selected)) state.selectedMonth=selected;
     cloudLastUpdated = result.data.updated_at;
-    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORE_KEY, JSON.stringify(encodeState()));
     render();
     toast('다른 기기에서 수정한 내용을 불러왔습니다.');
   }
@@ -420,7 +473,7 @@
   }
   function getMonthStats(key, filter) {
     const rows = getMonthRows(key, filter);
-    const opening = filter === 'asanpay' ? 0 : num(state.settlement[String(Number(key.slice(5)))]?.budget);
+    const opening = filter === 'asanpay' ? 0 : num(state.settlement[key]?.budget);
     let income = 0, expense = 0, balance = opening;
     const categories = {};
     rows.forEach(function (row) {
@@ -435,7 +488,7 @@
     return { rows: rows, income: income, expense: expense, balance: balance, count: rows.length, categories: categories };
   }
   function getSettlement(month) {
-    const saved = state.settlement[String(month)] || defaultSettlement();
+    const saved = state.settlement[month] || defaultSettlement();
     const income = {
       '서강현': num(saved.income['서강현']),
       '송여진': num(saved.income['송여진'])
@@ -462,7 +515,7 @@
     };
   }
   function settlementTableData() {
-    return MONTH_NUMS.map(function (month) {
+    return yearMonths(state.selectedMonth.slice(0,4)).map(function (month) {
       const row = getSettlement(month);
       row.month = month;
       row.livingBalance = row.saved.balanceOverride ?? row.available;
@@ -470,7 +523,10 @@
     });
   }
   function settlementFor(month) {
-    return settlementTableData().filter(function (row) { return row.month === Number(month); })[0] || getSettlement(month);
+    const row = getSettlement(month);
+    row.month = month;
+    row.livingBalance = row.saved.balanceOverride ?? row.available;
+    return row;
   }
 
   /* ---------- 렌더링 공통 ---------- */
@@ -490,7 +546,9 @@
       badge.hidden = pendingCount === 0;
     });
     const globalMonth = document.getElementById('globalMonth');
-    if (globalMonth.value !== state.selectedMonth) globalMonth.value = state.selectedMonth;
+    refreshMonthOptions();
+    const monthBadge=document.querySelector('[data-view="monthly"] .nav-badge');
+    if(monthBadge) monthBadge.textContent=monthLabel(state.selectedMonth);
     refreshSidebarBudget();
 
     if (currentView === 'dashboard') renderDashboard();
@@ -501,6 +559,23 @@
     if (currentView === 'monthly') renderMonthly();
     if (currentView === 'requests') renderRequests();
     if (currentView === 'data') renderData();
+  }
+  function refreshMonthOptions() {
+    const el = document.getElementById('globalMonth');
+    const months = availableMonths(state);
+    const signature = months.join(',');
+    if (el.getAttribute('data-months') !== signature) {
+      el.innerHTML = months.map(k=>'<option value="'+k+'">'+k.slice(0,4)+'년 '+monthLabel(k)+'</option>').join('');
+      el.setAttribute('data-months',signature);
+    }
+    el.value=state.selectedMonth;
+  }
+  function selectMonth(key) {
+    if (!validMonth(key)) return;
+    state.selectedMonth=key; editingId=null;
+    // Choosing a view is not a shared financial edit.
+    try { localStorage.setItem(STORE_KEY,JSON.stringify(encodeState())); } catch (_) {}
+    render();
   }
   function refreshSidebarBudget() {
     const remaining = getMonthStats(state.selectedMonth, 'main').balance;
@@ -513,12 +588,12 @@
   /* ---------- 대시보드 ---------- */
 
   function visualCard(title, sub, body, action) {
-    return '<div class="card visual-card"><div class="visual-head"><div><h3>'+title+'</h3><div class="visual-sub">'+sub+'</div></div>'+(action||'')+'</div>'+body+'</div>';
+    return '<div class="card visual-card"><div class="visual-head"><div><h3>'+title+'</h3>'+(sub?'<div class="visual-sub">'+sub+'</div>':'')+'</div>'+(action||'')+'</div>'+body+'</div>';
   }
   function visualLink(view,label) { return '<button type="button" class="visual-link" data-goto="'+view+'">'+label+' ›</button>'; }
   function visualMonth() {
-    const k=state.selectedMonth, i=MONTH_KEYS.indexOf(k);
-    return '<div class="visual-month"><button type="button" data-vmonth="-1" '+(i<=0?'disabled':'')+' aria-label="이전 달">‹</button><strong>'+esc(k.slice(0,4))+'년 '+monthLabel(k)+'</strong><button type="button" data-vmonth="1" '+(i>=MONTH_KEYS.length-1?'disabled':'')+' aria-label="다음 달">›</button></div>';
+    const k=state.selectedMonth;
+    return '<div class="visual-month"><button type="button" data-vmonth="-1" '+(!validMonth(shiftMonth(k,-1))?'disabled':'')+' aria-label="이전 달">‹</button><div class="period-center"><strong>'+esc(k.slice(0,4))+'년 '+monthLabel(k)+' 결산</strong><small>'+periodLabel(k)+'</small></div><button type="button" data-vmonth="1" '+(!validMonth(shiftMonth(k,1))?'disabled':'')+' aria-label="다음 달">›</button></div>';
   }
   function visualRows(rows) {
     return rows.length ? '<div class="visual-rows">'+rows.map(r=>{
@@ -539,44 +614,84 @@
     return '<div class="visual-flow"><svg viewBox="0 0 300 174" role="img" aria-label="월결산 수입과 배분 흐름"><rect x="80" y="22" width="11" height="118" rx="5" fill="#3182f6"/>'+paths+'<text x="5" y="67" fill="#6b7684" font-size="11">총수입</text><text x="5" y="84" fill="#191f28" font-size="12" font-weight="bold">'+fmt(income/10000)+'만</text></svg><div class="flow-legend">'+parts.map(p=>'<div><span style="background:'+p[2]+'"></span>'+p[0]+'<strong>'+won(p[1])+'</strong></div>').join('')+'</div></div>'+(settle.available<0?'<div class="visual-warning">수입 대비 부족액 '+won(-settle.available)+'</div>':'');
   }
   function visualTrend(key,stats) {
-    const days=new Date(Number(key.slice(0,4)),Number(key.slice(5)),0).getDate(), daily=Array(days).fill(0);
-    stats.rows.forEach(r=>{const d=Number(String(r.date||'').slice(8,10));if(String(r.date||'').slice(0,7)===key&&d>=1&&d<=days)daily[d-1]+=num(r.expense);});
+    const dates=periodDates(key), days=dates.length, daily=Array(days).fill(0);
+    stats.rows.forEach(r=>{const i=dates.indexOf(r.date);if(i>=0)daily[i]+=num(r.expense);});
+    const other=stats.rows.filter(r=>!dates.includes(r.date)).reduce((sum,r)=>sum+num(r.expense),0);
     let sum=0; const totals=[0,...daily.map(v=>(sum+=v))], max=Math.max(1,...totals);
     const points=totals.map((v,i)=>[5+i*290/days,100-90*v/max]);
     const line=points.map(p=>p.join(',')).join(' ');
-    return '<svg class="visual-trend" viewBox="0 0 300 110" role="img" aria-label="일별 누적 지출"><polygon points="5,100 '+line+' 295,100" fill="#e8f1fe"/><polyline points="'+line+'" fill="none" stroke="#3182f6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg><div class="visual-axis"><span>'+monthLabel(key)+' 1일</span><span>'+monthLabel(key)+' '+days+'일</span></div>';
+    return '<svg class="visual-trend" viewBox="0 0 300 110" role="img" aria-label="일별 누적 지출"><polygon points="5,100 '+line+' 295,100" fill="#e8f1fe"/><polyline points="'+line+'" fill="none" stroke="#3182f6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg><div class="visual-axis"><span>'+shortDate(dates[0])+'</span><span>'+shortDate(dates.at(-1))+'</span></div>'+(other?'<small class="historic-note">기간 외·날짜 미입력 지출 '+won(other)+' (합계에 포함)</small>':'');
   }
   function visualBudget(settle,stats,compact=false) {
     const budget=settle.budget, used=Math.max(0,stats.expense-stats.income), percent=budget>0?Math.round(used/budget*100):0;
     return '<div class="visual-budget"><div class="rank-line"><span>시작 예산 '+won(budget)+'</span><strong>잔액 '+won(stats.balance)+'</strong></div>'+(budget>0?'<div class="visual-track"><span style="width:'+Math.min(100,percent)+'%;background:'+(percent>100?'#f04452':'#3182f6')+'"></span></div><small>'+(compact?'':'순지출 기준 ')+percent+'% 사용</small>':'<small>월결산에서 생활비 예산을 설정해 주세요</small>')+'</div>';
   }
+  function dashboardMetric(label,value) {
+    return '<div class="dash-metric"><span>'+label+'</span><strong>'+value+'</strong></div>';
+  }
   function renderDashboard() {
-    const key=state.selectedMonth, main=getMonthStats(key,'main'), settle=settlementFor(Number(key.slice(5))), pending=state.requests.filter(r=>r.status==='요청'), total=pending.reduce((s,r)=>s+num(r.amount),0);
-    document.getElementById('view-dashboard').innerHTML='<div class="stack visual-stack">'+visualMonth()+
-      '<div class="card visual-card visual-hero"><div class="visual-sub">이번 달 남은 생활비</div><div class="visual-big">'+won(main.balance)+'</div><div class="visual-pair"><div><small>부부 총수입 · 월결산</small><strong class="positive">'+won(settle.incomeTotal)+'</strong></div><div><small>생활비 지출 · 실내역</small><strong>'+won(main.expense)+'</strong></div></div>'+visualBudget(settle,main)+'</div>'+
-      '<div class="card visual-card visual-shortcuts"><button data-goto="monthly"><span>＋</span>내역 입력</button><button data-goto="requests"><span>⇄</span>정산 요청</button><button data-goto="calendar"><span>▦</span>달력</button><button data-goto="analysis"><span>▥</span>소비 분석</button></div>'+
-      visualCard('정산 현황','전체 기간 · 처리 대기 '+pending.length+'건','<div class="visual-big compact">'+won(total)+'</div><button class="btn btn-primary visual-full" data-goto="requests">정산 요청 확인하기</button>')+
-      visualCard('번 돈은 이렇게 흘렀어요','월결산 기준 · 생활비 입금 전 배분',visualFlow(settle),visualLink('settlement','월결산'))+
-      visualCard('이번 달 생활비 지출','생활비 통장 · 아산페이 제외','<div class="visual-big compact">'+won(main.expense)+'</div>'+visualTrend(key,main),visualLink('analysis','분석'))+
-      visualCard('어디에 많이 썼을까','생활비 통장 · 지출 비중',visualCategories(main),visualLink('analysis','전체'))+
-      visualCard('최근 내역','생활비 통장 · 최근 5건',visualRows(main.rows.slice(-5).reverse()),visualLink('monthly','전체'))+visualCard('가계부 관리','기존 관리 메뉴','<div class="visual-segments"><button data-goto="fixed">고정지출</button><button data-goto="settlement">월결산</button><button data-goto="monthly">월별 내역</button></div>')+'</div>';
+    const key=state.selectedMonth, main=getMonthStats(key,'main'), settle=settlementFor(key);
+    const pending=state.requests.filter(r=>r.status==='요청'), total=pending.reduce((s,r)=>s+num(r.amount),0);
+    const percent=settle.budget>0?Math.round(Math.max(0,main.expense-main.income)/settle.budget*100):0;
+    const hasBudget=settle.saved.budget!=null && settle.saved.budget!=='';
+    const recent=main.rows.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,3);
+    const distribution=PEOPLE.map(person=>{const matches=pending.filter(r=>r.payer===person);return dashboardMetric(esc(person)+' · '+matches.length+'건',won(matches.reduce((sum,r)=>sum+num(r.amount),0)));}).join('');
+    document.getElementById('view-dashboard').innerHTML='<div class="stack visual-stack dashboard-v40">'+visualMonth()+
+      '<section class="balance-card"><div class="balance-head"><span>생활비 통장 잔액</span><button type="button" data-goto="settlement">예산 설정 ›</button></div>'+
+      '<div class="balance-number">'+won(main.balance)+'</div>'+
+      '<div class="balance-progress"><span>'+ (hasBudget?percent+'% 사용':'예산 미설정')+'</span><span>'+ (hasBudget?'예산 '+won(settle.budget):'')+'</span></div>'+
+      (hasBudget?'<div class="balance-track"><span style="width:'+Math.min(100,percent)+'%;background:'+(percent>100?'#ffb4b4':'#fff')+'"></span></div>':'')+
+      '<div class="balance-metrics">'+dashboardMetric('사용한 생활비',won(main.expense))+dashboardMetric('추가 입금',won(main.income))+'</div></section>'+
+      '<div class="dashboard-actions"><button type="button" class="dash-primary" data-goto="monthly"><span aria-hidden="true">＋</span> 내역 입력</button><button type="button" class="dash-secondary" data-goto="requests"><span aria-hidden="true">⇄</span> 정산 요청</button></div>'+
+      '<section class="card visual-card pending-overview"><div class="visual-head"><h3>정산 대기 <span class="pending-count">'+pending.length+'건</span></h3>'+visualLink('requests','확인')+'</div>'+
+      '<div class="pending-total">'+won(total)+'</div><div class="dash-grid">'+distribution+'</div></section>'+
+      '<section class="card visual-card"><div class="visual-head"><h3>부부 월결산</h3>'+visualLink('settlement','입력·수정')+'</div><div class="dash-grid">'+
+      dashboardMetric('부부 총수입',won(settle.incomeTotal))+dashboardMetric('고정지출',won(settle.fixedTotal))+
+      dashboardMetric('생활비 입금 가능액',won(settle.available))+dashboardMetric('1인 용돈',won(settle.allowance))+'</div>'+
+      '<div class="dashboard-mini-actions"><button type="button" data-goto="fixed">고정지출 관리 ›</button><button type="button" data-goto="settlement">월결산 ›</button></div></section>'+
+      visualCard('최근 생활비 내역','',visualRows(recent),visualLink('monthly','전체'))+
+      visualCard('아산페이','', '<div class="dash-grid">'+dashboardMetric('지출',won(getMonthStats(key,'asanpay').expense))+dashboardMetric('잔액',won(getMonthStats(key,'asanpay').balance))+'</div>',visualLink('calendar','달력'))+
+      '</div>';
+  }
+  function annualData(year) {
+    const rows=yearMonths(year).map(key=>({key,stats:getMonthStats(key,'main'),settle:settlementFor(key),recorded:!!state.transactions[key]?.length||Object.values(state.settlement[key]?.income||{}).some(v=>v!=null)||state.settlement[key]?.budget!=null||state.settlement[key]?.actual!=null}));
+    return {rows,expense:rows.reduce((sum,r)=>sum+r.stats.expense,0),income:rows.reduce((sum,r)=>sum+r.settle.incomeTotal,0),budget:rows.reduce((sum,r)=>sum+r.settle.budget,0)};
+  }
+  function annualView(year) {
+    const data=annualData(year), max=Math.max(1,...data.rows.map(r=>r.stats.expense));
+    const bars=data.rows.map(r=>'<button type="button" class="annual-row" data-annual-month="'+r.key+'"><span>'+monthLabel(r.key)+'</span><span class="annual-bar"><i style="width:'+r.stats.expense/max*100+'%"></i></span><strong>'+(r.recorded?won(r.stats.expense):'—')+'</strong><span class="annual-arrow">›</span></button>').join('');
+    return '<section class="card visual-card"><div class="visual-head"><h3>'+year+'년 생활비 지출</h3></div><div class="visual-big">'+won(data.expense)+'</div><div class="dash-grid">'+dashboardMetric('부부 총수입',won(data.income))+dashboardMetric('생활비 예산 합계',won(data.budget))+'</div></section>'+
+      visualCard('월별 지출','', '<div class="annual-list">'+bars+'</div>');
   }
   function renderAnalysis() {
-    const key=state.selectedMonth, stats=getMonthStats(key,'main'), settle=settlementFor(Number(key.slice(5))), i=MONTH_KEYS.indexOf(key);
-    const prev=i>0?getMonthStats(MONTH_KEYS[i-1],'main').expense:null, diff=prev===null?'전월 비교 데이터 없음':(stats.expense>=prev?'지난달보다 '+won(stats.expense-prev)+' 더 썼어요':'지난달보다 '+won(prev-stats.expense)+' 덜 썼어요');
-    document.getElementById('view-analysis').innerHTML='<div class="stack visual-stack">'+visualMonth()+visualCard('이번 달 쓴 돈','생활비 통장 · 아산페이 제외','<div class="visual-big">'+won(stats.expense)+'</div><div class="visual-sub">'+diff+'</div>'+visualTrend(key,stats))+visualCard('예산','생활비 통장',visualBudget(settle,stats,true),visualLink('settlement','설정'))+visualCard('어디에 썼을까','지출 순위',visualCategories(stats))+visualCard('돈의 흐름','월결산 기준',visualFlow(settle),visualLink('settlement','월결산'))+'</div>';
+    const key=state.selectedMonth, stats=getMonthStats(key,'main'), settle=settlementFor(key);
+    const previous=shiftMonth(key,-1), prev=state.transactions[previous]?.length?getMonthStats(previous,'main').expense:null;
+    const diff=prev===null?'':(stats.expense>=prev?'지난 결산보다 '+won(stats.expense-prev)+' 더 썼어요':'지난 결산보다 '+won(prev-stats.expense)+' 덜 썼어요');
+    const tabs='<div class="visual-segments analysis-tabs"><button type="button" data-analysis-mode="month" class="'+(analysisMode==='month'?'active':'')+'">월별</button><button type="button" data-analysis-mode="year" class="'+(analysisMode==='year'?'active':'')+'">연도별</button></div>';
+    const year=key.slice(0,4);
+    const yearNav='<div class="visual-month"><button type="button" data-vmonth="-12" aria-label="이전 연도">‹</button><strong>'+year+'년</strong><button type="button" data-vmonth="12" aria-label="다음 연도">›</button></div>';
+    document.getElementById('view-analysis').innerHTML='<div class="stack visual-stack">'+tabs+(analysisMode==='year'?yearNav+annualView(year):visualMonth()+
+      visualCard('생활비 지출','생활비 통장','<div class="visual-big">'+won(stats.expense)+'</div>'+(diff?'<div class="visual-sub">'+diff+'</div>':'')+visualTrend(key,stats))+
+      visualCard('예산','',visualBudget(settle,stats,true),visualLink('settlement','설정'))+
+      visualCard('지출 카테고리','',visualCategories(stats))+
+      visualCard('월결산','',visualFlow(settle),visualLink('settlement','입력·수정')))+'</div>';
   }
   function renderCalendar() {
-    const key=state.selectedMonth, year=Number(key.slice(0,4)), month=Number(key.slice(5)), days=new Date(year,month,0).getDate(), offset=new Date(year,month-1,1).getDay(), stats=getMonthStats(key,calendarBook);
-    if(!calendarDay.startsWith(key+'-')) { const now=new Date(); calendarDay=key+'-'+String(now.getFullYear()===year&&now.getMonth()+1===month?now.getDate():1).padStart(2,'0'); }
+    const key=state.selectedMonth, dates=periodDates(key), stats=getMonthStats(key,calendarBook);
+    if(!dates.includes(calendarDay)) calendarDay=periodDefaultDate(key);
     const byDate={}; stats.rows.forEach(r=>{(byDate[r.date]||(byDate[r.date]=[])).push(r);});
-    let cells=['일','월','화','수','목','금','토'].map(d=>'<div class="cal-week">'+d+'</div>').join('')+'<div></div>'.repeat(offset);
-    for(let d=1;d<=days;d++){const date=key+'-'+String(d).padStart(2,'0'), rows=byDate[date]||[], income=rows.reduce((s,r)=>s+num(r.income),0), expense=rows.reduce((s,r)=>s+num(r.expense),0);cells+='<button type="button" class="cal-cell '+(date===calendarDay?'selected':'')+'" data-cal-day="'+date+'" aria-pressed="'+(date===calendarDay)+'"><span>'+d+'</span>'+(income?'<small class="positive">+'+fmt(income)+'</small>':'')+(expense?'<small class="negative">−'+fmt(expense)+'</small>':'')+'</button>';}
-    document.getElementById('view-calendar').innerHTML='<div class="stack visual-stack">'+visualMonth()+'<div class="card visual-card"><div class="visual-pair"><div><small>수입</small><strong class="positive">'+won(stats.income)+'</strong></div><div><small>지출</small><strong>'+won(stats.expense)+'</strong></div></div><div class="visual-segments">'+[['main','생활비'],['asanpay','아산페이'],['all','전체']].map(p=>'<button type="button" data-cal-book="'+p[0]+'" class="'+(calendarBook===p[0]?'active':'')+'">'+p[1]+'</button>').join('')+'</div><div class="calendar-grid">'+cells+'</div></div>'+visualCard(esc(calendarDay),'선택한 날짜의 실제 거래',visualRows(byDate[calendarDay]||[]),'<button type="button" class="visual-link" data-cal-add>＋ 추가</button>')+'</div>';
+    const first=new Date(Number(key.slice(0,4)),Number(key.slice(5))-1,21);
+    let cells=['일','월','화','수','목','금','토'].map(d=>'<div class="cal-week">'+d+'</div>').join('')+'<div></div>'.repeat(first.getDay());
+    dates.forEach(date=>{const rows=byDate[date]||[], income=rows.reduce((s,r)=>s+num(r.income),0), expense=rows.reduce((s,r)=>s+num(r.expense),0);cells+='<button type="button" class="cal-cell '+(date===calendarDay?'selected':'')+'" data-cal-day="'+date+'" aria-label="'+date+'" aria-pressed="'+(date===calendarDay)+'"><span>'+((date.endsWith('-01')||date===dates[0])?shortDate(date):Number(date.slice(8)))+'</span>'+(income?'<small class="positive">+'+fmt(income)+'</small>':'')+(expense?'<small class="negative">−'+fmt(expense)+'</small>':'')+'</button>';});
+    const outside=stats.rows.filter(r=>!dates.includes(r.date));
+    document.getElementById('view-calendar').innerHTML='<div class="stack visual-stack">'+visualMonth()+'<div class="card visual-card"><div class="visual-pair"><div><small>수입</small><strong class="positive">'+won(stats.income)+'</strong></div><div><small>지출</small><strong>'+won(stats.expense)+'</strong></div></div><div class="visual-segments">'+[['main','생활비'],['asanpay','아산페이'],['all','전체']].map(p=>'<button type="button" data-cal-book="'+p[0]+'" class="'+(calendarBook===p[0]?'active':'')+'">'+p[1]+'</button>').join('')+'</div><div class="calendar-grid">'+cells+'</div></div>'+visualCard(esc(calendarDay),'',visualRows(byDate[calendarDay]||[]),'<button type="button" class="visual-link" data-cal-add>＋ 추가</button>')+(outside.length?visualCard('기존 기간 외·날짜 미입력 내역','',visualRows(outside),visualLink('monthly','내역')):'')+'</div>';
   }
   document.addEventListener('click',function(e){
+    const mode=e.target.closest('[data-analysis-mode]'), annual=e.target.closest('[data-annual-month]');
+    if(mode){analysisMode=mode.dataset.analysisMode;renderAnalysis();return;}
+    if(annual){analysisMode='month';selectMonth(annual.dataset.annualMonth);return;}
     const m=e.target.closest('[data-vmonth]'), d=e.target.closest('[data-cal-day]'), b=e.target.closest('[data-cal-book]'), add=e.target.closest('[data-cal-add]');
-    if(m){const next=MONTH_KEYS[MONTH_KEYS.indexOf(state.selectedMonth)+Number(m.dataset.vmonth)];if(next){document.getElementById('globalMonth').value=next;document.getElementById('globalMonth').dispatchEvent(new Event('change',{bubbles:true}));}}
+    if(m) selectMonth(shiftMonth(state.selectedMonth,Number(m.dataset.vmonth)));
     if(d){calendarDay=d.dataset.calDay;renderCalendar();}
     if(b){calendarBook=b.dataset.calBook;renderCalendar();}
     if(add){currentView='monthly';editingId=null;ledgerFilter=calendarBook==='asanpay'?'asanpay':'main';render();document.getElementById('fDate').value=calendarDay;document.getElementById('fLedger').value=ledgerFilter;document.getElementById('entryCard').scrollIntoView({block:'start'});}
@@ -659,7 +774,7 @@
         '</div>' +
         '<div class="card"><div class="card-head"><div><h3 class="card-title">생활비 계산에 반영되는 방식</h3></div></div>' +
           '<div class="settle-note">고정지출은 매월 같은 금액으로 <code>월결산 → 고정지출 차감</code>에 자동 반영됩니다. ' +
-          '항목을 추가·수정·삭제하면 3월부터 12월까지 모든 달의 잔액이 함께 바뀝니다.<br>' +
+          '항목을 추가·수정·삭제하면 모든 달의 잔액이 함께 바뀝니다.<br>' +
           '보험료처럼 실제 청구 금액이 달라지는 항목은 그 달에 월별 내역으로 따로 기록해 주세요.</div></div>' +
       '</div>';
   }
@@ -687,12 +802,12 @@
     const tableData = settlementTableData();
     const byMonth = {};
     tableData.forEach(function (row) { byMonth[row.month] = row; });
-    const visibleMonths = [Number(state.selectedMonth.slice(5))];
+    const visibleMonths = [state.selectedMonth];
     const header = '<thead><tr><th>구분</th>' + visibleMonths.map(function (m) {
-      return '<th class="num"' + (m === Number(state.selectedMonth.slice(5)) ? ' style="color:var(--primary);background:var(--primary-soft)"' : '') + '>' + m + '월</th>';
+      return '<th class="num"' + (m === state.selectedMonth ? ' style="color:var(--primary);background:var(--primary-soft)"' : '') + '>' + monthLabel(m) + '</th>';
     }).join('') + '</tr></thead>';
 
-    const selectedMonth = Number(state.selectedMonth.slice(5));
+    const selectedMonth = state.selectedMonth;
     function inputCell(field, month, person, value) {
       const display = value === null || value === undefined || value === '' ? '' : fmt(value);
       const highlight = month === selectedMonth ? ' highlight-cell' : '';
@@ -768,8 +883,8 @@
     document.getElementById('view-settlement').innerHTML =
       '<div class="stack">' +
         '<div class="insight-strip">' +
-          '<div class="insight-head"><div><span class="insight-month">' + selectedMonth + '월 한눈에 보기</span>' +
-            '<span class="insight-hint">입력칸에 금액을 넣으면 아래 숫자가 바로 바뀝니다</span></div>' +
+          '<div class="insight-head"><div><span class="insight-month">' + selectedMonth.slice(0,4) + '년 ' + monthLabel(selectedMonth) + ' 결산</span>' +
+            '<span class="insight-hint">'+periodLabel(selectedMonth)+'</span></div>' +
             '<button class="btn btn-sm btn-soft" id="fillActual">이 달 실제 사용액 채우기</button></div>' +
           '<div class="insight-grid">' +
             insight('수입 합계', focus.incomeTotal, 'incomeTotal') +
@@ -783,8 +898,8 @@
             (budgetRatio > 100 ? 'var(--expense)' : 'var(--primary)') + '"></div></div></div>' +
         '</div>' +
         settlementFixedEditor() +
-        '<div class="card"><div class="card-head"><div><h3 class="card-title">' + selectedMonth + '월 결산표</h3>' +
-          '<div class="card-sub">금액 칸을 클릭해 입력하세요 · 쉼표는 자동으로 넣어집니다</div></div>' +
+        '<div class="card"><div class="card-head"><div><h3 class="card-title">' + selectedMonth.slice(0,4) + '년 ' + monthLabel(selectedMonth) + ' 결산표</h3>' +
+          '<div class="card-sub">사용 기간 '+periodLabel(selectedMonth)+'</div></div>' +
           '</div>' +
           '<div class="table-wrap"><table class="settle-table">' + header + '<tbody>' + body + '</tbody></table></div></div>' +
       '</div>';
@@ -797,11 +912,11 @@
   function updateSettlementCalc() {
     const byMonth = {};
     settlementTableData().forEach(function (row) { byMonth[row.month] = row; });
-    const selected = Number(state.selectedMonth.slice(5));
+    const selected = state.selectedMonth;
     document.querySelectorAll('#view-settlement [data-calc]').forEach(function (cell) {
       const parts = cell.getAttribute('data-calc').split('|');
       const key = parts[0];
-      const month = Number(parts[1]);
+      const month = parts[1];
       const row = byMonth[month];
       if (!row) return;
       const values = {
@@ -865,7 +980,7 @@
 
     const today = new Date();
     const todayKey = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-    const defaultDate = todayKey.slice(0, 7) === key ? todayKey : key + '-01';
+    const defaultDate = periodDefaultDate(key);
 
     document.getElementById('view-monthly').innerHTML =
       '<div class="stack">' +
@@ -877,12 +992,9 @@
             statChip('내역 수', stats.count + '건', '') +
           '</div></div>' +
 
-        '<div class="card"><div class="card-title">엑셀 가져오기</div><p class="card-sub">날짜 · 수입 · 지출 · 잔액 · 비고 형식의 파일을 선택하면 거래 날짜의 달에 등록됩니다. 잔액은 자동 계산합니다.</p>' +
-          '<button type="button" class="btn btn-soft" data-excel-open>엑셀 선택</button> <a class="btn" style="display:inline-block;text-decoration:none" href="월별내역_입력양식.xlsx" download="월별내역_입력양식.xlsx" data-excel-template>빈 양식 받기</a><div class="card-sub" data-template-status role="status"></div>' +
-          '<input type="file" id="excelFile" accept=".xlsx,.xls" hidden></div>' +
         '<div class="card form-card" id="entryCard"><div class="card-head"><div><h3 class="card-title">' +
-          (editingId ? '내역 수정' : monthLabel(key) + ' 새 내역 입력') + '</h3>' +
-          '<div class="card-sub">' + (editingId ? '내용을 고친 뒤 수정 저장을 눌러주세요' : '내용을 입력하면 카테고리가 자동으로 지정됩니다') + '</div></div>' +
+          (editingId ? '내역 수정' : monthLabel(key) + ' 내역 입력') + '</h3>' +
+          '<div class="card-sub">'+periodLabel(key)+'</div></div>' +
           (editingId ? '<span class="edit-mode">수정 중</span>' : '') + '</div>' +
           '<form id="entryForm" autocomplete="off">' +
             '<div class="form-grid">' +
@@ -901,6 +1013,9 @@
               '<span class="muted" style="font-size:11px">Enter 키로도 추가할 수 있습니다</span></div>' +
           '</form></div>' +
 
+        '<div class="card excel-compact"><div class="card-title">엑셀 가져오기</div>' +
+          '<button type="button" class="btn btn-soft" data-excel-open>엑셀 선택</button> <a class="btn" style="display:inline-block;text-decoration:none" href="월별내역_입력양식.xlsx" download="월별내역_입력양식.xlsx" data-excel-template>빈 양식 받기</a><div class="card-sub" data-template-status role="status"></div>' +
+          '<input type="file" id="excelFile" accept=".xlsx,.xls" hidden></div>' +
         '<div class="card"><div class="card-head"><div><h3 class="card-title">' + monthLabel(key) + ' 내역</h3>' +
           '<div class="card-sub">선택한 장부: ' + (ledgerFilter === 'main' ? '생활비 통장' : ledgerFilter === 'asanpay' ? '아산페이' : '전체') + '</div></div>' +
           '<div class="ledger-switch">' +
@@ -918,7 +1033,7 @@
       const tag = document.createElement('script'); tag.src = src;
       tag.onload = resolve; tag.onerror = () => reject(Error('엑셀 도구를 불러오지 못했습니다.')); document.head.appendChild(tag);
     });
-    if (!excelLoader) excelLoader = Promise.resolve().then(() => window.XLSX || script('xlsx.full.min.js')).then(() => window.LedgerExcel || script('excel-import.js')).catch(err => {excelLoader = null; throw err;});
+    if (!excelLoader) excelLoader = Promise.resolve().then(() => window.XLSX || script('xlsx.full.min.js')).then(() => window.LedgerExcel || script('excel-import.js?v=40')).catch(err => {excelLoader = null; throw err;});
     return excelLoader;
   }
   document.addEventListener('click', async event => {
@@ -932,18 +1047,18 @@
     const file = event.target.files[0]; event.target.value = ''; if (!file) return;
     try {
       await excelTools();
-      const rows = window.LedgerExcel.read(await file.arrayBuffer(), MONTH_KEYS);
+      const rows = window.LedgerExcel.read(await file.arrayBuffer());
       const sign = r => JSON.stringify([r.date,num(r.income),num(r.expense),String(r.note || '').trim()]);
       const book = ledgerFilter === 'asanpay' ? 'asanpay' : 'main';
       const existing = new Map();
       Object.values(state.transactions).flat().filter(r => (r.ledger || 'main') === book).forEach(r => existing.set(sign(r),(existing.get(sign(r)) || 0)+1));
       const fresh = rows.filter(r => { const k=sign(r), n=existing.get(k); if (!n) return true; existing.set(k,n-1); return false; });
       if (!fresh.length) { window.alert('모두 이미 등록된 거래입니다.'); return; }
-      const counts = {}; fresh.forEach(r => { const k=r.date.slice(0,7); counts[k]=(counts[k]||0)+1; });
+      const counts = {}; fresh.forEach(r => { const k=periodForDate(r.date); counts[k]=(counts[k]||0)+1; });
       const summary = Object.keys(counts).sort().map(k => k+' : '+counts[k]+'건').join('\n');
       if (!window.confirm((book === 'main' ? '생활비 통장' : '아산페이')+'에 다음 거래를 추가할까요?\n'+summary+'\n기존 거래 제외: '+(rows.length-fresh.length)+'건')) return;
-      fresh.forEach(r => state.transactions[r.date.slice(0,7)].push(Object.assign({id:uid(),ledger:book,flag:'',category:detectCategory(r.note)},r)));
-      if (!counts[state.selectedMonth]) state.selectedMonth = fresh[0].date.slice(0,7);
+      fresh.forEach(r => ensureTransactions(periodForDate(r.date)).push(Object.assign({id:uid(),ledger:book,flag:'',category:detectCategory(r.note)},r)));
+      if (!counts[state.selectedMonth]) state.selectedMonth = periodForDate(fresh[0].date);
       editingId=null; ledgerFilter=book; saveState(); render(); toast(fresh.length+'건을 가져왔습니다.');
     } catch (err) { window.alert('엑셀 가져오기 실패\n'+err.message); }
   });
@@ -964,6 +1079,13 @@
   }
 
   /* ---------- 정산 요청 ---------- */
+  function requestPeriod(request) {
+    if (request.entryId) {
+      const found=Object.keys(state.transactions).find(k=>Array.isArray(state.transactions[k]) && state.transactions[k].some(r=>r.id===request.entryId));
+      if (validMonth(found)) return found;
+    }
+    return validMonth(request.period)?request.period:periodForDate(request.date)||state.selectedMonth;
+  }
   function otherPerson(person) { return PEOPLE.filter(function (name) { return name !== person; })[0] || PEOPLE[1]; }
   function renderRequests() {
     requestCategoryTouched = false;
@@ -975,7 +1097,7 @@
 
     const today = new Date();
     const todayKey = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-    const defaultDate = todayKey.slice(0, 7) === state.selectedMonth ? todayKey : state.selectedMonth + '-01';
+    const defaultDate = periodDefaultDate(state.selectedMonth);
 
     const tableHtml = visible.length === 0
       ? '<div class="empty"><span class="empty-icon">⇄</span><div class="empty-title">해당 상태의 정산 요청이 없습니다</div>' +
@@ -984,12 +1106,12 @@
         '<th style="width:108px">날짜</th><th>결제자 → 받을 사람</th><th>내용</th><th>카테고리</th>' +
         '<th class="num">금액</th><th>상태</th><th style="width:150px"></th></tr></thead><tbody>' +
         visible.map(function (request) {
-          const monthKey = (request.date || state.selectedMonth).slice(0, 7);
+          const monthKey = requestPeriod(request);
           const complete = request.status === '완료';
           return '<tr><td>' + esc(request.date || '—') + '</td>' +
             '<td><span class="strong">' + esc(request.payer) + '</span> <span class="muted">→</span> ' +
               esc(request.target || otherPerson(request.payer)) +
-              '<div class="muted" style="font-size:10px">' + esc(MONTH_KEYS.indexOf(monthKey) >= 0 ? monthLabel(monthKey) : monthKey) + '</div></td>' +
+              '<div class="muted" style="font-size:10px">' + esc(monthKey) + '</div></td>' +
             '<td>' + esc(request.note) + '</td>' +
             '<td><span class="tag">' + esc(request.category) + '</span></td>' +
             '<td class="num strong">' + won(request.amount) + '</td>' +
@@ -1018,7 +1140,7 @@
         '<div class="card form-card" id="requestCard"><div class="card-head"><div><h3 class="card-title">새 정산 요청</h3>' +
           '</div></div>' +
           '<form id="requestForm" autocomplete="off"><div class="form-grid">' +
-            '<label class="field"><span>날짜</span><input type="date" id="rDate" value="' + defaultDate + '" min="2026-03-01" max="2026-12-31" required></label>' +
+            '<label class="field"><span>날짜</span><input type="date" id="rDate" value="' + defaultDate + '" required></label>' +
             '<label class="field"><span>카드 결제자</span><select id="rPayer">' + PEOPLE.map(function (person) {
               return '<option value="' + person + '">' + person + '</option>';
             }).join('') + '</select></label>' +
@@ -1058,8 +1180,8 @@
   function completeRequest(id) {
     const request = state.requests.filter(function (item) { return item.id === id; })[0];
     if (!request || request.status === '완료') return;
-    const monthKey = (request.date || state.selectedMonth).slice(0, 7);
-    if (MONTH_KEYS.indexOf(monthKey) < 0) { toast('3월~12월 날짜만 정산할 수 있습니다.'); return; }
+    const monthKey = requestPeriod(request);
+    if (!validMonth(monthKey)) { toast('정산 날짜를 확인해 주세요.'); return; }
     if (!state.transactions[monthKey]) state.transactions[monthKey] = [];
     const entry = {
       id: uid(), date: request.date, income: 0, expense: num(request.amount),
@@ -1068,6 +1190,7 @@
       ledger: 'main', flag: '정산', requestId: request.id
     };
     state.transactions[monthKey].push(entry);
+    request.period = monthKey;
     request.status = '완료';
     request.completedAt = new Date().toISOString();
     request.entryId = entry.id;
@@ -1085,7 +1208,7 @@
       : '이 정산 요청을 삭제할까요?';
     if (!window.confirm(message)) return;
     if (request.entryId) {
-      const monthKey = (request.date || state.selectedMonth).slice(0, 7);
+      const monthKey = requestPeriod(request);
       state.transactions[monthKey] = (state.transactions[monthKey] || []).filter(function (row) { return row.id !== request.entryId; });
     }
     state.requests = state.requests.filter(function (item) { return item.id !== id; });
@@ -1096,7 +1219,7 @@
   function viewRequestEntry(id) {
     const request = state.requests.filter(function (item) { return item.id === id; })[0];
     if (!request || !request.entryId) return;
-    const monthKey = (request.date || state.selectedMonth).slice(0, 7);
+    const monthKey = requestPeriod(request);
     state.selectedMonth = monthKey;
     ledgerFilter = 'main';
     currentView = 'monthly';
@@ -1213,7 +1336,7 @@
           dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v39</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v40</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 
@@ -1283,9 +1406,7 @@
 
     const tab = event.target.closest('[data-month-tab]');
     if (tab) {
-      state.selectedMonth = tab.getAttribute('data-month-tab');
-      editingId = null;
-      saveState(); render(); return;
+      selectMonth(tab.getAttribute('data-month-tab')); return;
     }
 
     const ledger = event.target.closest('[data-ledger]');
@@ -1335,9 +1456,9 @@
 
     if (event.target.closest('#fCancel')) { editingId = null; renderMonthly(); return; }
     if (event.target.closest('#fillActual')) {
-      const month = Number(state.selectedMonth.slice(5));
-      const stats = getMonthStats(state.selectedMonth);
-      state.settlement[String(month)].actual = stats.expense;
+      const month = state.selectedMonth;
+      const stats = getMonthStats(state.selectedMonth,'main');
+      ensureSettlement(month).actual = stats.expense;
       saveState(); renderSettlement();
       toast(monthLabel(state.selectedMonth) + ' 실제 사용액을 ' + fmt(stats.expense) + '원으로 채웠습니다.');
       return;
@@ -1381,7 +1502,7 @@
       if (action === 'all-data-csv') { exportAllDataCsv(); toast('전체 데이터 CSV 파일을 받았습니다.'); }
       if (action === 'reset') {
         if (window.confirm('엑셀에서 가져온 원래 데이터로 되돌릴까요? 지금 입력한 내용은 사라집니다.')) {
-          state = seedState(); saveState(); render(); toast('초기 데이터로 되돌렸습니다.');
+          state = normalizeState(seedState()); saveState(); render(); toast('초기 데이터로 되돌렸습니다.');
         }
       }
     }
@@ -1414,11 +1535,13 @@
       const field = target.getAttribute('data-field');
       const person = target.getAttribute('data-person');
       const value = parseMoney(target.value);
-      if (field === 'income') state.settlement[month].income[person] = value;
-      else state.settlement[month][field] = value;
+      if (!validMonth(month)) return;
+      const saved=ensureSettlement(month);
+      if (field === 'income') saved.income[person] = value;
+      else saved[field] = value;
       saveState();
       updateSettlementCalc();
-      if (Number(month) === Number(state.selectedMonth.slice(5))) refreshSidebarBudget();
+      if (month === state.selectedMonth) refreshSidebarBudget();
     }
   });
 
@@ -1433,15 +1556,17 @@
   });
 
   document.addEventListener('change', function (event) {
+    if (event.target.id === 'fDate' || event.target.id === 'rDate') {
+      const key=periodForDate(event.target.value);
+      if(validMonth(key)&&key!==state.selectedMonth) toast(key.slice(0,4)+'년 '+monthLabel(key)+' 결산에 등록됩니다.');
+    }
     if (event.target.id === 'rCategory') {
       requestCategoryTouched = true;
       updateRequestSubmitState();
       return;
     }
     if (event.target.id === 'globalMonth') {
-      state.selectedMonth = event.target.value;
-      editingId = null;
-      saveState(); render(); return;
+      selectMonth(event.target.value); return;
     }
     if (event.target.id === 'restoreFile') {
       const file = event.target.files[0];
@@ -1470,11 +1595,11 @@
       const amount = parseMoney(document.getElementById('rAmount').value);
       const note = document.getElementById('rNote').value.trim();
       const category = document.getElementById('rCategory').value;
-      if (!date || !amount || amount <= 0) { toast('날짜와 금액을 입력해 주세요.'); return; }
+      if (!validMonth(periodForDate(date)) || !amount || amount <= 0) { toast('날짜와 금액을 입력해 주세요.'); return; }
       if (category === '기타' && !note) { toast('카테고리가 기타일 때는 내용을 입력해 주세요.'); return; }
       const newRequestId = uid();
       state.requests.push({
-        id: newRequestId, date: date, payer: payer, target: '서강현',
+        id: newRequestId, date: date, period:periodForDate(date), payer: payer, target: '서강현',
         amount: amount, category: category, note: note,
         status: '요청', createdAt: new Date().toISOString(), entryId: null
       });
@@ -1489,11 +1614,14 @@
     }
     if (event.target.id !== 'entryForm') return;
     event.preventDefault();
-    const key = state.selectedMonth;
+    const sourceKey = state.selectedMonth;
     const type = document.getElementById('fType').value;
     const amount = parseMoney(document.getElementById('fAmount').value);
     const note = document.getElementById('fNote').value.trim();
     const date = document.getElementById('fDate').value;
+    const existing=editingId?(state.transactions[sourceKey]||[]).find(r=>r.id===editingId):null;
+    const key=existing && existing.date===date ? sourceKey : periodForDate(date);
+    if (!validMonth(key)) { toast('날짜를 확인해 주세요.'); return; }
     if (!amount || amount < 0 || !note) { toast('금액과 내용을 모두 입력해 주세요.'); return; }
     const payload = {
       date: date, income: type === 'income' ? amount : 0,
@@ -1503,14 +1631,23 @@
     };
     if (!state.transactions[key]) state.transactions[key] = [];
     if (editingId) {
-      const row = state.transactions[key].filter(function (item) { return item.id === editingId; })[0];
-      if (row) Object.assign(row, payload);
+      const row = (state.transactions[sourceKey]||[]).find(item=>item.id===editingId);
+      if (row) {
+        // Keep linked completed requests in their original month to preserve the connection.
+        if (row.requestId && key!==sourceKey) { toast('정산 연결 내역의 월은 변경할 수 없습니다.'); return; }
+        Object.assign(row,payload);
+        if (key!==sourceKey) {
+          state.transactions[sourceKey]=state.transactions[sourceKey].filter(item=>item.id!==editingId);
+          ensureTransactions(key).push(row);
+        }
+      }
       editingId = null;
       toast('내역을 수정했습니다.');
     } else {
       state.transactions[key].push(Object.assign({ id: uid() }, payload));
       toast(monthLabel(key) + ' 내역을 추가했습니다.');
     }
+    state.selectedMonth=key;
     saveState();
     ledgerFilter = payload.ledger;
     render();
@@ -1567,10 +1704,10 @@
     allStoredFixed().forEach(({person,item}) => {
       add('고정지출','','','',person,'',item.name,null,null,item.amount,'','','매월 고정 금액');
     });
-    Object.keys(state.settlement || {}).sort((a,b) => Number(a)-Number(b)).forEach(key => {
+    Object.keys(state.settlement || {}).sort().forEach(key => {
       const saved = state.settlement[key];
       if (!saved || typeof saved !== 'object') return;
-      const month = MONTH_KEYS.find(m => String(Number(m.slice(5))) === key) || key;
+      const month = key;
       const write = (person, name, value) => {
         if (value !== null && value !== undefined && value !== '') add('월결산',month,'','',person,'',name,null,null,value,'','','저장값');
       };
@@ -1581,18 +1718,18 @@
       write('','생활비 통장 잔액(직접 입력)',saved.balanceOverride);
     });
     state.requests.forEach(r => {
-      add('정산요청',(r.date||'').slice(0,7),r.date,dataBookLabel(r),r.payer,r.target,'정산 요청',null,null,r.amount,r.category,r.note,r.status);
+      add('정산요청',requestPeriod(r),r.date,dataBookLabel(r),r.payer,r.target,'정산 요청',null,null,r.amount,r.category,r.note,r.status);
     });
     download('이안이네 가계부_전체데이터.csv', lines.join('\r\n'), 'text/csv', true);
   }
   function exportCsv() {
     const lines = ['월,장부,날짜,구분,금액,카테고리,내용'];
-    MONTH_KEYS.forEach(function (key) {
+    Object.keys(state.transactions).sort().forEach(function (key) {
       getMonthRows(key, 'all').forEach(function (row) {
         const type = num(row.income) > 0 ? '수입' : '지출';
         const amount = num(row.income) > 0 ? num(row.income) : num(row.expense);
         const cells = [
-          monthLabel(key),
+          key,
           row.ledger === 'asanpay' ? '아산페이' : '생활비 통장',
           row.date || '', type, amount, row.category || '기타', row.note || ''
         ];
@@ -1600,9 +1737,9 @@
       });
     });
     state.requests.forEach(function (request) {
-      const monthKey = (request.date || state.selectedMonth).slice(0, 7);
+      const monthKey = requestPeriod(request);
       const cells = [
-        MONTH_KEYS.indexOf(monthKey) >= 0 ? monthLabel(monthKey) : monthKey,
+        monthKey,
         '정산요청', request.date || '', request.status === '완료' ? '정산완료' : '정산대기',
         num(request.amount), request.category || '기타',
         request.payer + ' → ' + (request.target || otherPerson(request.payer)) + ' ' + request.note
@@ -1616,13 +1753,10 @@
   function startApp() {
     if (appStarted) { render(); startCloudPolling(); return; }
     appStarted = true;
-    const monthSelect = document.getElementById('globalMonth');
-    monthSelect.innerHTML = MONTH_KEYS.map(function (key) {
-      return '<option value="' + key + '">' + key.slice(0, 4) + '년 ' + monthLabel(key) + '</option>';
-    }).join('');
-    monthSelect.value = state.selectedMonth;
+    state.selectedMonth=todayMonth();
     render();
-    saveState();
+    // Migration is local until the next intentional financial edit.
+    try { localStorage.setItem(STORE_KEY,JSON.stringify(encodeState())); } catch (_) {}
     startCloudPolling();
   }
 
@@ -1685,6 +1819,7 @@
 
   boot();
 })();
+
 
 
 
