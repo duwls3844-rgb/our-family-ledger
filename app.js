@@ -35,7 +35,7 @@
     const current = Number(todayMonth().slice(0,4));
     const years = new Set([2026,current,current+1]);
     const keys = [...Object.keys(data.transactions||{}), ...Object.keys(data.settlement||{}),
-      ...(data.requests||[]).map(r=>r.period || periodForDate(r.date)),data.selectedMonth];
+      ...(data.requests||[]).flatMap(r=>[r.period,periodForDate(r.date),periodForDate(String(r.createdAt||'').slice(0,10))]),data.selectedMonth];
     keys.filter(validMonth).forEach(k=>years.add(Number(k.slice(0,4))));
     return [...years].filter(y=>y>=1000&&y<=9999).sort((a,b)=>a-b).flatMap(yearMonths);
   }
@@ -540,7 +540,7 @@
     document.querySelectorAll('.nav-item').forEach(function (item) {
       item.classList.toggle('active', item.getAttribute('data-view') === currentView);
     });
-    const pendingCount = state.requests.filter(function (request) { return request.status === '요청'; }).length;
+    const pendingCount = requestsInPeriod(state.selectedMonth).filter(function (request) { return request.status === '요청'; }).length;
     document.querySelectorAll('[data-nav-badge="requests"]').forEach(function (badge) {
       badge.textContent = pendingCount;
       badge.hidden = pendingCount === 0;
@@ -631,7 +631,7 @@
   }
   function renderDashboard() {
     const key=state.selectedMonth, main=getMonthStats(key,'main'), settle=settlementFor(key);
-    const pending=state.requests.filter(r=>r.status==='요청'), total=pending.reduce((s,r)=>s+num(r.amount),0);
+    const pending=requestsInPeriod(key).filter(r=>r.status==='요청'), total=pending.reduce((s,r)=>s+num(r.amount),0);
     const percent=settle.budget>0?Math.round(Math.max(0,main.expense-main.income)/settle.budget*100):0;
     const hasBudget=settle.saved.budget!=null && settle.saved.budget!=='';
     const recent=main.rows.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,3);
@@ -1077,13 +1077,28 @@
     }
     return validMonth(request.period)?request.period:periodForDate(request.date)||state.selectedMonth;
   }
+  // Report by actual request date without moving legacy linked transactions.
+  function requestSummaryPeriod(request) {
+    const dated = periodForDate(request.date);
+    if (validMonth(dated)) return dated;
+    if (validMonth(request.period)) return request.period;
+    if (request.entryId) {
+      const linked = Object.keys(state.transactions).find(key=>validMonth(key)&&Array.isArray(state.transactions[key])&&state.transactions[key].some(row=>row.id===request.entryId));
+      if (linked) return linked;
+    }
+    return periodForDate(String(request.createdAt||'').slice(0,10));
+  }
+  function requestsInPeriod(key) {
+    return state.requests.filter(request=>requestSummaryPeriod(request)===key);
+  }
   function otherPerson(person) { return PEOPLE.filter(function (name) { return name !== person; })[0] || PEOPLE[1]; }
   function renderRequests() {
     requestCategoryTouched = false;
-    const pending = state.requests.filter(function (request) { return request.status === '요청'; });
-    const done = state.requests.filter(function (request) { return request.status === '완료'; });
+    const periodRequests = requestsInPeriod(state.selectedMonth);
+    const pending = periodRequests.filter(function (request) { return request.status === '요청'; });
+    const done = periodRequests.filter(function (request) { return request.status === '완료'; });
     const sum = function (list) { return list.reduce(function (total, request) { return total + num(request.amount); }, 0); };
-    const visible = (requestFilter === '전체' ? state.requests : state.requests.filter(function (request) { return request.status === requestFilter; }))
+    const visible = (requestFilter === '전체' ? periodRequests : periodRequests.filter(function (request) { return request.status === requestFilter; }))
       .slice().sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
 
     const today = new Date();
@@ -1093,7 +1108,7 @@
     const listHtml = visible.length === 0
       ? '<div class="empty"><div class="empty-title">해당 상태의 정산 요청이 없습니다</div></div>'
       : '<div class="request-items">' + visible.map(function (request) {
-          const monthKey = requestPeriod(request);
+          const monthKey = requestSummaryPeriod(request);
           const complete = request.status === '완료';
           const id = esc(request.id);
           const period = validMonth(monthKey) ? monthKey.slice(0,4)+'년 '+monthLabel(monthKey)+' 결산' : monthKey;
@@ -1113,8 +1128,8 @@
     document.getElementById('view-requests').innerHTML =
       '<div class="stack">' +
         '<div class="insight-strip">' +
-          '<div class="insight-head"><div><span class="insight-month">정산 요청 현황</span>' +
-            '</div></div>' +
+          '<div class="insight-head"><div><span class="insight-month">'+state.selectedMonth.slice(0,4)+'년 '+monthLabel(state.selectedMonth)+' 정산 요청 현황</span>' +
+            '<span class="insight-hint">'+periodLabel(state.selectedMonth)+'</span></div></div>' +
           '<div class="insight-grid">' +
             insight('요청 대기', pending.length + '건', 'requestPending') +
             insight('받을 금액', won(sum(pending)), 'requestPendingAmount') +
@@ -1139,7 +1154,7 @@
 
         '<div class="card request-list-card"><div class="request-list-heading"><h3 class="card-title">정산 요청 목록</h3></div>' +
           '<div class="ledger-switch request-filter-tabs" aria-label="정산 요청 상태 필터">' +
-            [['전체', state.requests.length], ['요청', pending.length], ['완료', done.length]].map(function (item) {
+            [['전체', periodRequests.length], ['요청', pending.length], ['완료', done.length]].map(function (item) {
               const filter = item[0];
               const label = filter === '요청' ? '요청 대기' : filter;
               return '<button data-request-filter="' + filter + '" class="' + (requestFilter === filter ? 'active' : '') + '">' +
@@ -1320,7 +1335,7 @@
           dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v43</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v44</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 
@@ -1602,6 +1617,7 @@
         amount: amount, category: category, note: note,
         status: '요청', createdAt: new Date().toISOString(), entryId: null
       });
+      state.selectedMonth = periodForDate(date);
       requestFilter = '요청';
       saveState();
       render();
