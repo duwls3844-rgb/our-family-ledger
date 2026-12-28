@@ -563,12 +563,33 @@
   }
 
   /* ---------- 고정지출 ---------- */
+  let settlementFixedOpen = false;
+  function renderActiveFixedEditor() {
+    if (currentView === 'settlement') {
+      settlementFixedOpen = true;
+      renderSettlement();
+    } else renderFixed();
+  }
+  function refreshFixedAmounts() {
+    document.querySelectorAll('[data-fixed-total]').forEach(function (el) {
+      el.textContent = won(fixedTotal(el.getAttribute('data-fixed-total')));
+    });
+    document.querySelectorAll('[data-fixed-grand]').forEach(function (el) {
+      el.textContent = won(PEOPLE.reduce((sum, person) => sum + fixedTotal(person), 0));
+    });
+    document.querySelectorAll('[data-fixed-annual]').forEach(function (el) {
+      el.textContent = won(PEOPLE.reduce((sum, person) => sum + fixedTotal(person), 0) * 12);
+    });
+    if (currentView === 'settlement') updateSettlementCalc();
+  }
   function addFixedItem(person) {
     const id = uid();
     state.fixed[person].push({ id: id, name: '', amount: null });
     saveState();
-    renderFixed();
-    document.querySelector('[data-fixed-name="' + id + '"]').focus();
+    renderActiveFixedEditor();
+    const scope = document.getElementById(currentView === 'settlement' ? 'view-settlement' : 'view-fixed');
+    const field = scope && scope.querySelector('[data-fixed-name="' + id + '"]');
+    if (field) field.focus();
   }
   document.addEventListener('keydown', function (event) {
     if (event.key !== 'Enter' || event.isComposing || !event.target.matches('input[data-fixed-amount]')) return;
@@ -582,9 +603,9 @@
     document.getElementById('view-fixed').innerHTML =
       '<div class="stack">' +
         '<div class="summary-strip"><div><div class="label">매월 고정으로 빠지는 돈</div>' +
-          '<div class="value">' + won(grand) + '</div></div>' +
+          '<div class="value" data-fixed-grand>' + won(grand) + '</div></div>' +
           '<div style="text-align:right"><div class="label">연간 합계</div>' +
-          '<div class="strong" style="font-size:17px;margin-top:5px">' + won(grand * 12) + '</div></div></div>' +
+          '<div class="strong" style="font-size:17px;margin-top:5px" data-fixed-annual>' + won(grand * 12) + '</div></div></div>' +
         '<div class="grid grid-2">' +
           PEOPLE.map(function (person, index) {
             const items = state.fixed[person] || [];
@@ -604,7 +625,7 @@
               }).join('') +
               (items.length ? '' : '<tr><td colspan="3" class="muted">등록된 항목이 없습니다.</td></tr>') +
               '</tbody></table></div>' +
-              '<div class="fixed-total"><span>' + person + ' 합계</span><span class="value">' + won(total) + '</span></div></div>';
+              '<div class="fixed-total"><span>' + person + ' 합계</span><span class="value" data-fixed-total="' + esc(person) + '">' + won(total) + '</span></div></div>';
           }).join('') +
         '</div>' +
         '<div class="card"><div class="card-head"><div><h3 class="card-title">생활비 계산에 반영되는 방식</h3></div></div>' +
@@ -612,6 +633,24 @@
           '항목을 추가·수정·삭제하면 3월부터 12월까지 모든 달의 잔액이 함께 바뀝니다.<br>' +
           '보험료처럼 실제 청구 금액이 달라지는 항목은 그 달에 월별 내역으로 따로 기록해 주세요.</div></div>' +
       '</div>';
+  }
+
+  // The settlement editor uses the same saved fixed items as the dedicated fixed-expense view.
+  function settlementFixedEditor() {
+    const total = PEOPLE.reduce((sum, person) => sum + fixedTotal(person), 0);
+    return '<div class="card settlement-fixed-card"><div class="card-head"><div><h3 class="card-title">고정지출 입력·수정</h3><div class="card-sub">매월 공통으로 차감되는 금액</div></div><strong data-fixed-grand>'+won(total)+'</strong></div>'+
+      '<div class="settlement-fixed-totals">'+PEOPLE.map(person=>'<div><span>'+esc(person)+'</span><strong data-fixed-total="'+esc(person)+'">'+won(fixedTotal(person))+'</strong></div>').join('')+'</div>'+
+      '<button type="button" class="btn btn-soft visual-full" id="settlementFixedToggle" aria-expanded="'+settlementFixedOpen+'" aria-controls="settlementFixedPanel">'+(settlementFixedOpen?'고정지출 접기':'고정지출 항목 입력·수정')+'</button>'+
+      '<div id="settlementFixedPanel"'+(settlementFixedOpen?'':' hidden')+'><div class="settlement-fixed-editor">'+
+        PEOPLE.map(person=>{
+          const items=state.fixed[person]||[];
+          return '<section class="settlement-fixed-person"><div class="settlement-fixed-person-head"><strong>'+esc(person)+' · '+items.length+'개</strong><button type="button" class="btn btn-sm btn-soft" data-add-fixed="'+esc(person)+'">＋ 항목 추가</button></div>'+
+            '<div class="settlement-fixed-labels"><span>항목명</span><span>월 금액 (원)</span><span></span></div>'+
+            (items.length?items.map(item=>'<div class="settlement-fixed-row"><input type="text" class="name-input" value="'+esc(item.name)+'" data-fixed-name="'+esc(item.id)+'" data-person="'+esc(person)+'" aria-label="'+esc(person)+' 고정지출 항목명" placeholder="항목명">'+
+              '<input type="text" inputmode="numeric" class="cell-input" value="'+(item.amount==null?'':esc(fmt(item.amount)))+'" data-fixed-amount="'+esc(item.id)+'" data-person="'+esc(person)+'" aria-label="'+esc(item.name||'고정지출')+' 금액" placeholder="0">'+
+              '<button type="button" class="btn-ghost" data-del-fixed="'+esc(item.id)+'" data-person="'+esc(person)+'" aria-label="'+esc(item.name||'고정지출')+' 삭제">✕</button></div>').join(''):'<div class="visual-empty">등록된 항목이 없어요</div>')+
+            '</section>';
+        }).join('')+'</div><p class="card-sub">수정된 금액은 모든 월의 결산에 공통 적용됩니다.</p></div></div>';
   }
 
   /* ---------- 월결산 ---------- */
@@ -653,6 +692,20 @@
       }));
     });
     body += row('합계', visibleMonths.map(function (m) { return calcCell(byMonth[m].incomeTotal, null, 'incomeTotal', m); }), 'total-row');
+
+    body += section('고정지출 차감');
+    PEOPLE.forEach(function (person) {
+      const key = person === PEOPLE[0] ? 'fixedA' : 'fixedB';
+      body += row(esc(person) + ' 고정지출', visibleMonths.map(function (m) {
+        return calcCell(byMonth[m].fixed[person], null, key, m);
+      }));
+    });
+    body += row('고정지출 합계', visibleMonths.map(function (m) {
+      return calcCell(byMonth[m].fixedTotal, null, 'fixedTotal', m);
+    }), 'total-row');
+    body += row('고정지출 차감 후 잔액', visibleMonths.map(function (m) {
+      return calcCell(byMonth[m].afterFixed, null, 'after', m);
+    }), 'total-row');
 
     body += section('💰 월별 배분');
     body += row('용돈 (각자)', visibleMonths.map(function (m) {
@@ -700,6 +753,7 @@
             '<div class="bar-track"><div class="bar-fill" data-insight="budgetBar" style="width:' + budgetRatio + '%;background:' +
             (budgetRatio > 100 ? 'var(--expense)' : 'var(--primary)') + '"></div></div></div>' +
         '</div>' +
+        settlementFixedEditor() +
         '<div class="card"><div class="card-head"><div><h3 class="card-title">' + selectedMonth + '월 결산표</h3>' +
           '<div class="card-sub">금액 칸을 클릭해 입력하세요 · 쉼표는 자동으로 넣어집니다</div></div>' +
           '</div>' +
@@ -730,7 +784,7 @@
       const row = byMonth[month];
       if (!row) return;
       const values = {
-        incomeTotal: row.incomeTotal, fixedA: row.fixed['서강현'], fixedB: row.fixed['송여진'],
+        incomeTotal: row.incomeTotal, fixedTotal: row.fixedTotal, fixedA: row.fixed['서강현'], fixedB: row.fixed['송여진'],
         after: row.afterFixed, available: row.available,
         depositA: row.deposit['서강현'], depositB: row.deposit['송여진'],
         diff: row.diff, living: row.livingBalance
@@ -1138,7 +1192,7 @@
           dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v35</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v36</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 
@@ -1225,6 +1279,14 @@
     const viewEntry = event.target.closest('[data-view-entry]');
     if (viewEntry) { viewRequestEntry(viewEntry.getAttribute('data-view-entry')); return; }
 
+    const fixedToggle = event.target.closest('#settlementFixedToggle');
+    if (fixedToggle) {
+      settlementFixedOpen = !settlementFixedOpen;
+      document.getElementById('settlementFixedPanel').hidden = !settlementFixedOpen;
+      fixedToggle.setAttribute('aria-expanded', String(settlementFixedOpen));
+      fixedToggle.textContent = settlementFixedOpen ? '고정지출 접기' : '고정지출 항목 입력·수정';
+      return;
+    }
     const addFixed = event.target.closest('[data-add-fixed]');
     if (addFixed) {
       const person = addFixed.getAttribute('data-add-fixed');
@@ -1234,8 +1296,10 @@
     if (delFixed) {
       const id = delFixed.getAttribute('data-del-fixed');
       const person = delFixed.getAttribute('data-person');
-      state.fixed[person] = state.fixed[person].filter(function (item) { return item.id !== id; });
-      saveState(); renderFixed(); toast('고정지출 항목을 삭제했습니다.'); return;
+      const item = (state.fixed[person] || []).find(entry => entry.id === id);
+      if (!item || !window.confirm((item.name || '고정지출 항목') + '을(를) 삭제할까요? 모든 월의 결산에 반영됩니다.')) return;
+      state.fixed[person] = state.fixed[person].filter(function (entry) { return entry.id !== id; });
+      saveState(); renderActiveFixedEditor(); toast('고정지출 항목을 삭제했습니다.'); return;
     }
 
     const edit = event.target.closest('[data-edit]');
@@ -1321,7 +1385,7 @@
     if (target.hasAttribute('data-fixed-amount')) {
       const person = target.getAttribute('data-person');
       const item = (state.fixed[person] || []).filter(function (entry) { return entry.id === target.getAttribute('data-fixed-amount'); })[0];
-      if (item) { const value = parseMoney(target.value); item.amount = value; saveState(); }
+      if (item) { const value = parseMoney(target.value); item.amount = value; saveState(); refreshFixedAmounts(); }
       return;
     }
     if (target.hasAttribute('data-field')) {
@@ -1600,5 +1664,6 @@
 
   boot();
 })();
+
 
 

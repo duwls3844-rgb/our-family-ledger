@@ -672,3 +672,30 @@ body,.auth-gate{background:var(--bg)}.sidebar{background:#fff;color:var(--ink);b
   #view-data .data-action{padding:12px;min-width:0}
   #view-data .data-action .desc{font-size:10px}
 }
+
+
+/* v36: compact fixed-expense editor inside monthly settlement. */
+.settlement-fixed-card{min-width:0}
+.settlement-fixed-card>.card-head{align-items:flex-start}
+.settlement-fixed-card>.card-head>strong{font-size:16px;white-space:nowrap;color:var(--ink)}
+.settlement-fixed-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.settlement-fixed-totals>div{display:flex;flex-direction:column;gap:3px;background:var(--surface-soft);padding:10px;border-radius:10px;min-width:0}
+.settlement-fixed-totals span{font-size:12px;color:var(--ink-soft)}
+.settlement-fixed-totals strong{font-size:15px;overflow-wrap:anywhere}
+.settlement-fixed-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:16px}
+.settlement-fixed-person{min-width:0}
+.settlement-fixed-person-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.settlement-fixed-labels,.settlement-fixed-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,0.85fr) 30px;align-items:center;gap:6px}
+.settlement-fixed-labels{font-size:11px;color:var(--ink-soft);margin-bottom:4px}
+.settlement-fixed-labels span:nth-child(2){text-align:right}
+.settlement-fixed-row{padding:4px 0;border-bottom:1px solid var(--line)}
+.settlement-fixed-row input{width:100%;min-width:0;box-sizing:border-box;min-height:36px;font-size:14px}
+.settlement-fixed-row .cell-input{text-align:right}
+.settlement-fixed-row .btn-ghost{min-width:30px;min-height:36px;padding:0}
+#settlementFixedPanel>.card-sub{margin-top:10px}
+@media(max-width:560px){
+  .settlement-fixed-editor{grid-template-columns:minmax(0,1fr);gap:14px}
+  .settlement-fixed-row input{font-size:16px;min-height:40px}
+  .settlement-fixed-card>.card-head>strong{font-size:14px}
+  .settlement-fixed-row .btn-ghost{min-height:40px}
+}
