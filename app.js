@@ -787,14 +787,6 @@
           '<div class="card-sub">금액 칸을 클릭해 입력하세요 · 쉼표는 자동으로 넣어집니다</div></div>' +
           '</div>' +
           '<div class="table-wrap"><table class="settle-table">' + header + '<tbody>' + body + '</tbody></table></div></div>' +
-        '<div class="card"><div class="card-head"><div><h3 class="card-title">계산 기준</h3></div></div>' +
-          '<div class="settle-note">' +
-          '<code>잔액 = 수입 합계 − 두 사람 고정지출 합계</code><br>' +
-          '<code>생활비 입금 가능액 = 잔액 − (용돈 × 2)</code> &nbsp;·&nbsp; ' +
-          '<code>각자 입금 = 본인 수입 − 본인 고정지출 − 용돈</code><br>' +
-           '생활비 통장 잔액은 입금 가능액을 따릅니다. 직접 입력해 조정하거나, 지워서 자동 금액으로 돌아갈 수 있습니다.<br>' +
-          '11월과 12월은 아직 수입·사용액이 비어 있습니다. 값을 입력하면 잔액이 자동으로 계산됩니다.' +
-          '</div></div>' +
       '</div>';
   }
 
@@ -1221,7 +1213,7 @@
           dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v37</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v38</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 
