@@ -1093,31 +1093,25 @@
     const todayKey = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
     const defaultDate = periodDefaultDate(state.selectedMonth);
 
-    const tableHtml = visible.length === 0
-      ? '<div class="empty"><span class="empty-icon">⇄</span><div class="empty-title">해당 상태의 정산 요청이 없습니다</div>' +
-        '<div>위 입력칸에 카드로 쓴 내역을 넣고 요청해 보세요.</div></div>'
-      : '<div class="table-wrap"><table class="request-table"><thead><tr>' +
-        '<th style="width:108px">날짜</th><th>결제자 → 받을 사람</th><th>내용</th><th>카테고리</th>' +
-        '<th class="num">금액</th><th>상태</th><th style="width:150px"></th></tr></thead><tbody>' +
-        visible.map(function (request) {
+    const listHtml = visible.length === 0
+      ? '<div class="empty"><div class="empty-title">해당 상태의 정산 요청이 없습니다</div></div>'
+      : '<div class="request-items">' + visible.map(function (request) {
           const monthKey = requestPeriod(request);
           const complete = request.status === '완료';
-          return '<tr><td>' + esc(request.date || '—') + '</td>' +
-            '<td><span class="strong">' + esc(request.payer) + '</span> <span class="muted">→</span> ' +
-              esc(request.target || otherPerson(request.payer)) +
-              '<div class="muted" style="font-size:10px">' + esc(monthKey) + '</div></td>' +
-            '<td>' + esc(request.note) + '</td>' +
-            '<td><span class="tag">' + esc(request.category) + '</span></td>' +
-            '<td class="num strong">' + won(request.amount) + '</td>' +
-            '<td><span class="tag ' + (complete ? 'done' : 'wait') + '">' + (complete ? '완료' : '요청') + '</span>' +
-              (request.entryId ? '<div class="muted" style="font-size:9.5px">내역 등록됨</div>' : '') + '</td>' +
-            '<td><div class="row-actions">' +
-              (complete
-                ? '<button class="btn btn-sm" data-view-entry="' + request.id + '">내역 보기</button>'
-                : '<button class="btn btn-sm btn-soft" data-complete-request="' + request.id + '">완료 처리</button>') +
-              '<button class="btn-ghost" data-delete-request="' + request.id + '" title="삭제">✕</button>' +
-            '</div></td></tr>';
-        }).join('') + '</tbody></table></div>';
+          const id = esc(request.id);
+          const period = validMonth(monthKey) ? monthKey.slice(0,4)+'년 '+monthLabel(monthKey)+' 결산' : monthKey;
+          return '<article class="request-item" aria-label="정산 요청 '+esc(request.note || request.category || '내역')+'">' +
+            '<div class="request-item-top"><div class="request-item-title"><strong>'+esc(request.note || request.category || '내용 없음')+'</strong></div>' +
+            '<strong class="request-item-amount">'+won(request.amount)+'</strong></div>' +
+            '<div class="request-item-meta"><span>'+esc(request.date || '날짜 미입력')+'</span><span>'+esc(period)+'</span></div>' +
+            '<div class="request-item-info"><span class="request-payer"><strong>'+esc(request.payer)+'</strong><span class="request-arrow"> → </span>'+esc(request.target || otherPerson(request.payer))+'</span>' +
+            '<div class="request-tags"><span class="tag">'+esc(request.category || '기타')+'</span><span class="tag '+(complete?'done':'wait')+'">'+(complete?'완료':'요청 대기')+'</span></div></div>' +
+            '<div class="request-item-actions">' +
+            (request.entryId?'<span class="request-linked">내역 등록됨</span>':'<span></span>')+
+            (complete ? '<button type="button" class="btn btn-sm request-action" data-view-entry="'+id+'">내역 보기</button>' :
+              '<button type="button" class="btn btn-sm btn-soft request-action" data-complete-request="'+id+'">완료 처리</button>') +
+            '<button type="button" class="btn-ghost request-delete" data-delete-request="'+id+'" aria-label="정산 요청 삭제">삭제</button></div></article>';
+        }).join('') + '</div>';
 
     document.getElementById('view-requests').innerHTML =
       '<div class="stack">' +
@@ -1146,16 +1140,15 @@
           '</div><div class="form-actions"><button class="btn btn-primary" type="submit">요청하기</button>' +
             '<span class="muted" style="font-size:11px" id="rNoteHint" aria-live="polite"></span></div></form></div>' +
 
-        '<div class="card request-list-card"><div class="card-head"><div><h3 class="card-title">정산 요청 목록</h3>' +
-          '</div>' +
-          '<div class="ledger-switch">' +
+        '<div class="card request-list-card"><div class="request-list-heading"><h3 class="card-title">정산 요청 목록</h3></div>' +
+          '<div class="ledger-switch request-filter-tabs" aria-label="정산 요청 상태 필터">' +
             [['전체', state.requests.length], ['요청', pending.length], ['완료', done.length]].map(function (item) {
               const filter = item[0];
               const label = filter === '요청' ? '요청 대기' : filter;
               return '<button data-request-filter="' + filter + '" class="' + (requestFilter === filter ? 'active' : '') + '">' +
                 label + ' <span class="filter-count">' + item[1] + '</span></button>';
             }).join('') +
-          '</div></div>' + tableHtml + '</div>' +
+          '</div>' + listHtml + '</div>' +
 
       '</div>';
     updateRequestSubmitState();
@@ -1330,7 +1323,7 @@
           dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v41</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v42</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 
