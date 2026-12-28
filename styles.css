@@ -766,3 +766,46 @@ body,.auth-gate{background:var(--bg)}.sidebar{background:#fff;color:var(--ink);b
   .dash-grid .dash-metric{padding:10px 9px}
   .cal-cell>span{width:auto;min-width:25px;padding:0 3px}
 }
+
+
+/* v41: single full-height settlement sheet, without nested scrolling */
+#view-settlement .settlement-stack{width:100%;max-width:800px;margin-inline:auto;gap:12px}
+#view-settlement .settlement-main-card{padding:22px 22px 10px;min-width:0;border-radius:22px}
+.settlement-title-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;margin:0 0 16px}
+.settlement-title{min-width:0;display:flex;flex-direction:column;gap:4px}
+.settlement-title h2{font-size:21px;font-weight:820;line-height:1.3;letter-spacing:-.045em;margin:0}
+.settlement-title span{font-size:13px;font-weight:600;color:#687586}
+.settlement-fill{flex-shrink:0;white-space:nowrap;min-height:39px;padding:9px 11px;font-size:13px;border-radius:11px}
+.settlement-main-card .insight-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.settlement-main-card .insight-item{background:#f4f6f8;border:0;padding:10px 12px;border-radius:12px;min-width:0;gap:4px}
+.settlement-main-card .insight-label{font-size:12px;color:#5f6b7a}
+.settlement-main-card .insight-value{font-size:18px;overflow-wrap:anywhere}
+.settlement-main-card .insight-budget{margin:14px 0 19px}
+#view-settlement .settlement-table-wrap{max-height:none;height:auto;overflow:visible;flex:none;width:100%;min-width:0;border-top:1px solid #e8ebed;overscroll-behavior:auto}
+#view-settlement .settle-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:15px}
+#view-settlement .settlement-label-col{width:51%}
+#view-settlement .settlement-value-col{width:49%}
+#view-settlement .settle-table td,#view-settlement .settle-table th{position:static;min-width:0;box-shadow:none;padding:10px 9px;vertical-align:middle;white-space:normal;overflow-wrap:anywhere}
+#view-settlement .settle-table th{font-size:12px;background:#fff;color:#6b7684}
+#view-settlement .settle-table td:first-child{font-weight:600;line-height:1.35;word-break:keep-all}
+#view-settlement .settle-table td.num{text-align:right;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+#view-settlement .settle-table .section-row td{font-size:14px;font-weight:800;padding:12px 9px;background:#edf3fa!important;color:#245ea2}
+#view-settlement .settle-table .total-row td{font-weight:800;background:#eef4ff!important;color:#245ea2}
+#view-settlement .settle-table .highlight-cell{background:#fff!important;box-shadow:none}
+#view-settlement .settle-table .total-row .highlight-cell{background:#eef4ff!important}
+#view-settlement .settle-table input.cell-input{display:block;width:100%;min-width:0;max-width:100%;min-height:40px;box-sizing:border-box;border:1px solid #d8e3f3;background:#f4f8ff;border-radius:9px;padding:8px;font-size:16px;font-weight:750;color:#1b64da;text-align:right;font-variant-numeric:tabular-nums}
+#view-settlement .settle-table input.cell-input:focus{background:white;border-color:#3182f6}
+.settlement-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.settlement-edit-link{border:0;background:transparent;color:#226bd3;font-size:13px;font-weight:750;padding:4px 0;white-space:nowrap}
+#view-settlement .settlement-fixed-card{padding:18px 16px;border-radius:20px}
+@media(max-width:560px){
+  #view-settlement .settlement-main-card{padding:17px 12px 8px}
+  .settlement-title-row{margin-bottom:14px;padding-inline:3px;gap:5px}
+  .settlement-title h2{font-size:18px}
+  .settlement-title span{font-size:12px}
+  .settlement-fill{font-size:12px;padding:8px;min-height:38px}
+  .settlement-main-card .insight-value{font-size:17px}
+  #view-settlement .settle-table td,#view-settlement .settle-table th{padding:9px 7px}
+  #view-settlement .settle-table{font-size:14px}
+  #view-settlement .settle-table input.cell-input{min-height:42px;padding:7px 6px}
+}
