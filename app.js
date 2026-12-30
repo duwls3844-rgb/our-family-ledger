@@ -35,6 +35,7 @@
     const current = Number(todayMonth().slice(0,4));
     const years = new Set([2026,current,current+1]);
     const keys = [...Object.keys(data.transactions||{}), ...Object.keys(data.settlement||{}),
+      ...Object.values(data.transactions||{}).flatMap(rows=>Array.isArray(rows)?rows.map(row=>periodForDate(row.date)):[]),
       ...(data.requests||[]).flatMap(r=>[r.period,periodForDate(r.date),periodForDate(String(r.createdAt||'').slice(0,10))]),data.selectedMonth];
     keys.filter(validMonth).forEach(k=>years.add(Number(k.slice(0,4))));
     return [...years].filter(y=>y>=1000&&y<=9999).sort((a,b)=>a-b).flatMap(yearMonths);
@@ -461,15 +462,28 @@
   function fixedTotal(person) {
     return (state.fixed[person] || []).reduce(function (sum, item) { return sum + num(item.amount); }, 0);
   }
+  // A settlement period is determined by the actual transaction date, not its legacy storage bucket.
+  function transactionLocation(id, viewKey) {
+    for (const [bucket, rows] of Object.entries(state.transactions || {})) {
+      if (!Array.isArray(rows)) continue;
+      const row = rows.find(r=>r.id===id && (!viewKey || (periodForDate(r.date)||bucket)===viewKey));
+      if (row) return {bucket, row};
+    }
+    return null;
+  }
+  function filterMonthRows(rows, filter) {
+    return (!filter || filter === 'all') ? rows : rows.filter(row=>(row.ledger||'main')===filter);
+  }
   function getMonthRows(key, filter) {
-    const rows = (state.transactions[key] || []).slice();
-    rows.sort(function (a, b) {
-      const da = a.date || '9999-12-31';
-      const db = b.date || '9999-12-31';
-      return da === db ? 0 : da < db ? -1 : 1;
-    });
-    if (!filter || filter === 'all') return rows;
-    return rows.filter(function (row) { return (row.ledger || 'main') === filter; });
+    const rows = Object.values(state.transactions || {}).flatMap(bucket=>
+      Array.isArray(bucket) ? bucket.filter(row=>periodForDate(row.date)===key) : []);
+    rows.sort(function (a, b) { return a.date.localeCompare(b.date); });
+    return filterMonthRows(rows,filter);
+  }
+  // Keep undated/invalid legacy records editable, but never include them in dated totals.
+  function getUnassignedRows(key, filter) {
+    const bucket = state.transactions[key];
+    return filterMonthRows(Array.isArray(bucket) ? bucket.filter(row=>!periodForDate(row.date)) : [],filter);
   }
   function getMonthStats(key, filter) {
     const rows = getMonthRows(key, filter);
@@ -654,7 +668,7 @@
       '</div>';
   }
   function annualData(year) {
-    const rows=yearMonths(year).map(key=>({key,stats:getMonthStats(key,'main'),settle:settlementFor(key),recorded:!!state.transactions[key]?.length||Object.values(state.settlement[key]?.income||{}).some(v=>v!=null)||state.settlement[key]?.budget!=null||state.settlement[key]?.actual!=null}));
+    const rows=yearMonths(year).map(key=>({key,stats:getMonthStats(key,'main'),settle:settlementFor(key),recorded:!!getMonthRows(key,'all').length||Object.values(state.settlement[key]?.income||{}).some(v=>v!=null)||state.settlement[key]?.budget!=null||state.settlement[key]?.actual!=null}));
     return {rows,expense:rows.reduce((sum,r)=>sum+r.stats.expense,0),income:rows.reduce((sum,r)=>sum+r.settle.incomeTotal,0),budget:rows.reduce((sum,r)=>sum+r.settle.budget,0)};
   }
   function annualView(year) {
@@ -665,7 +679,7 @@
   }
   function renderAnalysis() {
     const key=state.selectedMonth, stats=getMonthStats(key,'main'), settle=settlementFor(key);
-    const previous=shiftMonth(key,-1), prev=state.transactions[previous]?.length?getMonthStats(previous,'main').expense:null;
+    const previous=shiftMonth(key,-1), prev=getMonthRows(previous,'all').length?getMonthStats(previous,'main').expense:null;
     const diff=prev===null?'':(stats.expense>=prev?'지난 결산보다 '+won(stats.expense-prev)+' 더 썼어요':'지난 결산보다 '+won(prev-stats.expense)+' 덜 썼어요');
     const tabs='<div class="visual-segments analysis-tabs"><button type="button" data-analysis-mode="month" class="'+(analysisMode==='month'?'active':'')+'">월별</button><button type="button" data-analysis-mode="year" class="'+(analysisMode==='year'?'active':'')+'">연도별</button></div>';
     const year=key.slice(0,4);
@@ -947,10 +961,11 @@
   function renderMonthly() {
     const key = state.selectedMonth;
     const stats = getMonthStats(key, ledgerFilter);
-    const tableRows = stats.rows.map(function (row) {
+    const displayedRows = stats.rows.concat(getUnassignedRows(key,ledgerFilter));
+    const tableRows = displayedRows.map(function (row) {
       const isIncome = num(row.income) > 0;
       return '<tr data-row-id="' + row.id + '"><td>' + esc(row.date || '—') + '</td>' +
-        '<td><span class="tag ' + (isIncome ? 'income' : 'expense') + '">' + (isIncome ? '수입' : '지출') + '</span> ' +
+        '<td>'+(!periodForDate(row.date)?'<span class="tag">날짜 미확인 · 합계 제외</span> ':'')+'<span class="tag ' + (isIncome ? 'income' : 'expense') + '">' + (isIncome ? '수입' : '지출') + '</span> ' +
         '<span class="tag">' + esc(row.category || '기타') + '</span> ' +
         (row.ledger === 'asanpay' ? '<span class="tag asanpay">아산페이</span> ' : '') +
         esc(row.note || '내용 없음') + '</td>' +
@@ -962,7 +977,7 @@
         '</div></td></tr>';
     }).join('');
 
-    const tableHtml = stats.rows.length === 0
+    const tableHtml = displayedRows.length === 0
       ? '<div class="empty"><span class="empty-icon">✎</span><div class="empty-title">' + monthLabel(key) + '에 기록된 내역이 없습니다</div>' +
         '<div>아래 입력칸에 날짜·금액·내용을 넣고 추가해 보세요.</div></div>'
       : '<div class="table-wrap"><table><thead><tr><th style="width:110px">날짜</th><th>내용</th>' +
@@ -1058,7 +1073,7 @@
       '<div class="value ' + cls + '">' + value + '</div></div>';
   }
   function fillFormForEdit(key) {
-    const row = (state.transactions[key] || []).filter(function (item) { return item.id === editingId; })[0];
+    const row = transactionLocation(editingId,key)?.row;
     if (!row) { editingId = null; return; }
     document.getElementById('fDate').value = row.date || '';
     document.getElementById('fType').value = num(row.income) > 0 ? 'income' : 'expense';
@@ -1075,7 +1090,7 @@
       const found=Object.keys(state.transactions).find(k=>Array.isArray(state.transactions[k]) && state.transactions[k].some(r=>r.id===request.entryId));
       if (validMonth(found)) return found;
     }
-    return validMonth(request.period)?request.period:periodForDate(request.date)||state.selectedMonth;
+    return periodForDate(request.date)||(validMonth(request.period)?request.period:state.selectedMonth);
   }
   // Report by actual request date without moving legacy linked transactions.
   function requestSummaryPeriod(request) {
@@ -1218,7 +1233,8 @@
   function viewRequestEntry(id) {
     const request = state.requests.filter(function (item) { return item.id === id; })[0];
     if (!request || !request.entryId) return;
-    const monthKey = requestPeriod(request);
+    const linked = transactionLocation(request.entryId);
+    const monthKey = periodForDate(linked?.row.date)||requestPeriod(request);
     state.selectedMonth = monthKey;
     ledgerFilter = 'main';
     currentView = 'monthly';
@@ -1237,7 +1253,7 @@
   function allStoredTransactions() {
     return Object.keys(state.transactions || {}).flatMap(function (key) {
       return Array.isArray(state.transactions[key])
-        ? state.transactions[key].map(function (row) { return { month: key, row: row }; }) : [];
+        ? state.transactions[key].map(function (row) { return { month: periodForDate(row.date)||key, row: row }; }) : [];
     }).sort(function (a, b) {
       return String(b.month).localeCompare(String(a.month)) ||
         String(b.row.date || '').localeCompare(String(a.row.date || ''));
@@ -1335,7 +1351,7 @@
           dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v47</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v48</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 
@@ -1457,7 +1473,9 @@
     const del = event.target.closest('[data-delete]');
     if (del) {
       const id = del.getAttribute('data-delete');
-      state.transactions[state.selectedMonth] = (state.transactions[state.selectedMonth] || []).filter(function (row) { return row.id !== id; });
+      const found = transactionLocation(id,state.selectedMonth);
+      if (!found) return;
+      state.transactions[found.bucket] = state.transactions[found.bucket].filter(row=>row.id!==id);
       if (editingId === id) editingId = null;
       saveState(); render(); toast('내역을 삭제했습니다.'); return;
     }
@@ -1634,8 +1652,9 @@
     const amount = parseMoney(document.getElementById('fAmount').value);
     const note = document.getElementById('fNote').value.trim();
     const date = document.getElementById('fDate').value;
-    const existing=editingId?(state.transactions[sourceKey]||[]).find(r=>r.id===editingId):null;
-    const key=existing && existing.date===date ? sourceKey : periodForDate(date);
+    const location=editingId?transactionLocation(editingId,sourceKey):null;
+    if (editingId && !location) { toast('수정할 내역을 찾을 수 없습니다.'); return; }
+    const key=periodForDate(date);
     if (!validMonth(key)) { toast('날짜를 확인해 주세요.'); return; }
     if (!amount || amount < 0 || !note) { toast('금액과 내용을 모두 입력해 주세요.'); return; }
     const payload = {
@@ -1644,22 +1663,21 @@
       note: note, category: document.getElementById('fCategory').value,
       ledger: document.getElementById('fLedger').value, flag: ''
     };
-    if (!state.transactions[key]) state.transactions[key] = [];
     if (editingId) {
-      const row = (state.transactions[sourceKey]||[]).find(item=>item.id===editingId);
+      const row = location.row;
       if (row) {
         // Keep linked completed requests in their original month to preserve the connection.
         if (row.requestId && key!==sourceKey) { toast('정산 연결 내역의 월은 변경할 수 없습니다.'); return; }
         Object.assign(row,payload);
         if (key!==sourceKey) {
-          state.transactions[sourceKey]=state.transactions[sourceKey].filter(item=>item.id!==editingId);
+          state.transactions[location.bucket]=state.transactions[location.bucket].filter(item=>item.id!==editingId);
           ensureTransactions(key).push(row);
         }
       }
       editingId = null;
       toast('내역을 수정했습니다.');
     } else {
-      state.transactions[key].push(Object.assign({ id: uid() }, payload));
+      ensureTransactions(key).push(Object.assign({ id: uid() }, payload));
       toast(monthLabel(key) + ' 내역을 추가했습니다.');
     }
     state.selectedMonth=key;
@@ -1739,8 +1757,7 @@
   }
   function exportCsv() {
     const lines = ['월,장부,날짜,구분,금액,카테고리,내용'];
-    Object.keys(state.transactions).sort().forEach(function (key) {
-      getMonthRows(key, 'all').forEach(function (row) {
+    allStoredTransactions().slice().reverse().forEach(function ({month:key,row}) {
         const type = num(row.income) > 0 ? '수입' : '지출';
         const amount = num(row.income) > 0 ? num(row.income) : num(row.expense);
         const cells = [
@@ -1749,7 +1766,6 @@
           row.date || '', type, amount, row.category || '기타', row.note || ''
         ];
         lines.push(cells.map(function (cell) { return '"' + String(cell).replace(/"/g, '""') + '"'; }).join(','));
-      });
     });
     state.requests.forEach(function (request) {
       const monthKey = requestPeriod(request);
