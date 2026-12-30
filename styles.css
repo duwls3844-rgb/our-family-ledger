@@ -714,18 +714,19 @@ body,.auth-gate{background:var(--bg)}.sidebar{background:#fff;color:var(--ink);b
 .period-center strong{font-size:17px;letter-spacing:-.045em}
 .period-center small{font-size:13px;font-weight:600;color:#687586}
 .dashboard-v40 .card{padding:20px;border-radius:22px}
-.balance-card{background:#2369d6;color:white;padding:22px;border-radius:24px;min-width:0;box-shadow:0 6px 18px #2369d61c}
+.balance-card{background:#2369d6;color:white;padding:18px;border-radius:24px;min-width:0;box-shadow:0 6px 18px #2369d61c}
 .balance-head,.balance-progress{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .balance-head span{font-size:15px;font-weight:650;color:#f1f6ff}
 .balance-head button{font-size:13px;font-weight:650;background:#ffffff20;color:#fff;border:0;border-radius:10px;padding:9px 10px;white-space:nowrap}
-.balance-number{font-size:clamp(29px,8.7vw,43px);letter-spacing:-.055em;font-weight:850;line-height:1.25;margin:9px 0 18px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.balance-number{font-size:clamp(28px,7.6vw,38px);letter-spacing:-.055em;font-weight:850;line-height:1.2;margin:5px 0 11px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .balance-progress{font-size:12px;font-weight:650;color:#edf4ff}
-.balance-track{height:7px;background:#ffffff38;border-radius:10px;overflow:hidden;margin:8px 0 16px}
+.balance-track{height:6px;background:#ffffff38;border-radius:10px;overflow:hidden;margin:6px 0 9px}
 .balance-track span{height:100%;display:block;border-radius:10px}
-.balance-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid #ffffff44;padding-top:15px;margin-top:14px}
+.balance-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid #ffffff44;padding-top:9px;margin-top:9px}
 .dash-metric{display:flex;flex-direction:column;min-width:0;gap:5px}
 .dash-metric span{font-size:12px;font-weight:600;color:#687586;line-height:1.3}
 .dash-metric strong{font-size:clamp(15px,4.4vw,19px);font-weight:780;letter-spacing:-.045em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.balance-metrics .dash-metric{gap:3px}
 .balance-metrics .dash-metric span{color:#e3ecff}
 .balance-metrics .dash-metric+div{border-left:1px solid #ffffff44;padding-left:14px}
 .dashboard-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -760,7 +761,7 @@ body,.auth-gate{background:var(--bg)}.sidebar{background:#fff;color:var(--ink);b
   .month-picker>span{display:none}
   .month-picker select{width:126px;min-width:126px;max-width:126px;padding:7px 5px;font-size:13px}
   .dashboard-v40 .card{padding:17px 16px}
-  .balance-card{padding:19px 16px}
+  .balance-card{padding:13px 16px}
   .visual-month{min-height:58px}
   .dashboard-v40 .visual-head h3{font-size:18px}
   .dash-grid .dash-metric{padding:10px 9px}
