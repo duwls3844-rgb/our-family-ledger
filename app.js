@@ -65,7 +65,6 @@
 
   let state = loadState();
   let currentView = 'dashboard';
-  let settlementBudgetOpen = false;
   let calendarDay = '';
   let calendarBook = 'main';
   let editingId = null;
@@ -638,7 +637,7 @@
     const recent=main.rows.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,3);
     const distribution=PEOPLE.map(person=>{const matches=pending.filter(r=>r.payer===person);return dashboardMetric(esc(person)+' · '+matches.length+'건',won(matches.reduce((sum,r)=>sum+num(r.amount),0)));}).join('');
     document.getElementById('view-dashboard').innerHTML='<div class="stack visual-stack dashboard-v40">'+visualMonth()+
-      '<section class="balance-card"><div class="balance-head"><span>생활비 통장 잔액</span><button type="button" data-goto="settlement" data-budget-settings>예산 설정 ›</button></div>'+
+      '<section class="balance-card"><div class="balance-head"><span>생활비 통장 잔액</span><button type="button" data-goto="settlement">예산 설정 ›</button></div>'+
       '<div class="balance-number">'+won(main.balance)+'</div>'+
       '<div class="balance-progress"><span>'+ (hasBudget?percent+'% 사용':'예산 미설정')+'</span><span>'+ (hasBudget?'예산 '+won(settle.budget):'')+'</span></div>'+
       (hasBudget?'<div class="balance-track"><span style="width:'+Math.min(100,percent)+'%;background:'+(percent>100?'#ffb4b4':'#fff')+'"></span></div>':'')+
@@ -673,7 +672,7 @@
     const yearNav='<div class="visual-month"><button type="button" data-vmonth="-12" aria-label="이전 연도">‹</button><strong>'+year+'년</strong><button type="button" data-vmonth="12" aria-label="다음 연도">›</button></div>';
     document.getElementById('view-analysis').innerHTML='<div class="stack visual-stack">'+tabs+(analysisMode==='year'?yearNav+annualView(year):visualMonth()+
       visualCard('생활비 지출','생활비 통장','<div class="visual-big">'+won(stats.expense)+'</div>'+(diff?'<div class="visual-sub">'+diff+'</div>':'')+visualTrend(key,stats))+
-      visualCard('예산','',visualBudget(settle,stats,true),'<button type="button" class="visual-link" data-goto="settlement" data-budget-settings>설정 ›</button>')+
+      visualCard('예산','',visualBudget(settle,stats,true),visualLink('settlement','설정'))+
       visualCard('지출 카테고리','',visualCategories(stats))+
       visualCard('월결산','',visualFlow(settle),visualLink('settlement','입력·수정')))+'</div>';
   }
@@ -827,21 +826,6 @@
       return '<tr class="section-row"><td colspan="' + (visibleMonths.length + 1) + '">' + label + '</td></tr>';
     }
 
-    // Budget inputs stay available from the explicit budget-settings links, not in the regular settlement table.
-    if (settlementBudgetOpen) {
-      const budgetRows = row('예산', inputCell('budget', selectedMonth, '', byMonth[selectedMonth].saved.budget)) +
-        row('실제 사용', inputCell('actual', selectedMonth, '', byMonth[selectedMonth].saved.actual)) +
-        row('생활비 통장 잔액', inputCell('balanceOverride', selectedMonth, '', byMonth[selectedMonth].livingBalance));
-      document.getElementById('pageTitle').textContent = '예산 설정';
-      document.getElementById('view-settlement').innerHTML =
-        '<div class="stack settlement-stack"><div class="card settlement-main-card">' +
-        '<div class="settlement-title-row"><div class="settlement-title"><h2>' + selectedMonth.slice(0,4) + '년 ' + monthLabel(selectedMonth) + ' 예산 설정</h2><span>' + periodLabel(selectedMonth) + '</span></div>' +
-        '<button type="button" class="btn btn-sm btn-soft settlement-fill" id="fillActual">사용액 불러오기</button></div>' +
-        '<div class="table-wrap settlement-table-wrap"><table class="settle-table" aria-label="예산 설정">' + header + '<tbody>' + budgetRows + '</tbody></table></div>' +
-        '<button type="button" class="btn btn-soft visual-full" data-goto="settlement">월결산으로 돌아가기</button></div></div>';
-      return;
-    }
-
     let body = '';
     body += section('수입');
     PEOPLE.forEach(function (person) {
@@ -876,6 +860,17 @@
       }));
     });
 
+    body += section('생활비 관리');
+    body += row('예산', visibleMonths.map(function (m) { return inputCell('budget', m, '', byMonth[m].saved.budget); }));
+    body += row('실제 사용', visibleMonths.map(function (m) {
+      return inputCell('actual', m, '', byMonth[m].saved.actual);
+    }));
+    body += row('차이 (예산 − 사용)', visibleMonths.map(function (m) {
+      return calcCell(byMonth[m].diff, { dash: byMonth[m].diff === null }, 'diff', m);
+    }));
+    body += row('생활비 통장 잔액', visibleMonths.map(function (m) {
+      return inputCell('balanceOverride', m, '', byMonth[m].livingBalance);
+    }), 'total-row');
 
     const focus = byMonth[selectedMonth];
     const budgetRatio = focus.budget > 0 ? Math.max(0, Math.round(focus.actual / focus.budget * 100)) : 0;
@@ -1340,7 +1335,7 @@
           dataAction('csv', '▤', '거래·정산요청 CSV', '거래와 정산 요청을 함께 내보냅니다. 정산 완료 내역은 중복 집계에 주의하세요.') +
           dataAction('reset', '↺', '초기 데이터로 되돌리기', '엑셀에서 가져온 원래 상태로 초기화합니다.') +
         '</div>' +
-        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v46</div></div>' +
+        '<div class="card" id="pushSettingsCard"><div class="card-head"><h3 class="card-title">알림 설정</h3></div><div class="push-settings-actions"></div><div class="app-version">앱 버전 v47</div></div>' +
         '<input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '</div>';
 
@@ -1403,10 +1398,10 @@
   /* ---------- 이벤트 ---------- */
   document.addEventListener('click', function (event) {
     const nav = event.target.closest('[data-view]');
-    if (nav) { settlementBudgetOpen = false; currentView = nav.getAttribute('data-view'); editingId = null; render(); return; }
+    if (nav) { currentView = nav.getAttribute('data-view'); editingId = null; render(); return; }
 
     const goto = event.target.closest('[data-goto]');
-    if (goto) { currentView = goto.getAttribute('data-goto'); settlementBudgetOpen = currentView === 'settlement' && goto.hasAttribute('data-budget-settings'); render(); return; }
+    if (goto) { currentView = goto.getAttribute('data-goto'); render(); return; }
 
     const tab = event.target.closest('[data-month-tab]');
     if (tab) {
